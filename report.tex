@@ -423,13 +423,17 @@ Across layers, $S$ is made comparable through $\hat S_\ell=S_\ell\|W_\ell\|_F^2$
 \label{eq:gamma}
 \end{equation}
 \begin{theorem}[capacity]\label{thm:gamma}
-The three expressions in \cref{eq:gamma} coincide. Moreover (i) $\Gamma=0\iff0\in\conv\{J_i\}\iff$ no $\delta$ satisfies $J\delta>0$ (Gordan's alternative);
-(ii) if $J\delta\ge\bar r\mathbf 1$ with $\bar r>0$ then $\|\delta\|\ge\bar r/\Gamma$; (iii) $\Gamma\le\|J_i\|$ for all $i$, so $\Grel=\Gamma/\sqrt{\operatorname{mean}_iK_{ii}}\in[0,1]$, and $\Grel=1$ iff all rows are equal.
+The three expressions in \cref{eq:gamma} coincide. Moreover:
+\begin{enumerate}
+  \item $\Gamma=0\iff0\in\conv\{J_i\}\iff$ no $\delta$ satisfies $J\delta>0$ (Gordan's alternative);
+  \item if $J\delta\ge\bar r\mathbf 1$ with $\bar r>0$ then $\|\delta\|\ge\bar r/\Gamma$; 
+  \item $\Gamma\le\|J_i\|$ for all $i$, so $\Grel=\Gamma/\sqrt{\operatorname{mean}_iK_{ii}}\in[0,1]$, and $\Grel=1$ iff all rows are equal.
+\end{enumerate}
 \end{theorem}
 \begin{proof}
 $\min_i J_i\delta=\min_{\lambda\in\Delta_n}\lambda^\top J\delta$ (linear in $\lambda$, minimum at a vertex). The map $(\lambda,\delta)\mapsto\lambda^\top J\delta$ is bilinear on two compact convex sets, so the minimax theorem applies:
 $\max_{\|\delta\|\le1}\min_\lambda(J^\top\lambda)^\top\delta=\min_\lambda\|J^\top\lambda\|=\min_\lambda\sqrt{\lambda^\top K\lambda}$, which is the distance of $0$ from $\conv\{J_i\}$ because $J^\top\lambda=\sum_i\lambda_iJ_i^\top$.
-(i) is Gordan's alternative; (ii) follows from $\hat\delta=\delta/\|\delta\|$ having $\min_iJ_i\hat\delta\le\Gamma$; (iii) from $\lambda=e_i$, and $\Gamma\le\min_i\|J_i\|\le\sqrt{\frac{1}{n}\sum_i\|J_i\|^2}$ with equality iff all rows have equal norm and, by strict convexity of the norm, coincide.
+(1) is Gordan's alternative; (2) follows from $\hat\delta=\delta/\|\delta\|$ having $\min_iJ_i\hat\delta\le\Gamma$; (3) from $\lambda=e_i$, and $\Gamma\le\min_i\|J_i\|\le\sqrt{\frac{1}{n}\sum_i\|J_i\|^2}$ with equality iff all rows have equal norm and, by strict convexity of the norm, coincide.
 \end{proof}
 
 \begin{figure}[!htbp]
