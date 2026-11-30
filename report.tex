@@ -20,7 +20,7 @@
 \newcommand{\R}{\mathbb{R}}
 \DeclareMathOperator{\tr}{tr}
 \DeclareMathOperator{\diag}{diag}
-\DeclareMathOperator{\vecr}{vec_{\mathrm r}}
+\DeclareMathOperator{\vecr}{vec_{\mathrm{r}}}
 \DeclareMathOperator{\conv}{conv}
 \DeclareMathOperator{\rank}{rank}
 \DeclareMathOperator*{\argmax}{arg\,max}
@@ -166,9 +166,9 @@ Q3 & validity of the linear prediction; per-input reliability; geometry as a pre
 \end{table}
 
 \subsection{Positioning and scope}
-The relevant literature can be grouped into three partially overlapping strands. The first develops activation-space interventions and representation-based steering, from fixed contrastive directions and learned representation interventions to trait-specific and dynamically composed persona vectors \cite{turner2023,zou2023,rimsky2024,arditi2024,wu2024,chen2025,persona2026}. A second strand relates activation interventions to parameter updates: Adila et al. derive first-order conditions under which weight updates can be represented as activation shifts, and use this relation to motivate a principled choice of intervention sites \cite{adila2026}. This is closely related to the present work, but its main question is the correspondence between parameter- and activation-space adaptation; here the object of comparison is instead a single intervention shared by many inputs, with feasibility and interference analysed through the sample-space response geometry.
+The relevant literature can be grouped into three partially overlapping strands. The first develops activation-space interventions and representation-based steering, from fixed contrastive directions and learned representation interventions to trait-specific and dynamically composed persona vectors \cite{turner2023,zou2023,rimsky2024,arditi2024,wu2024,chen2025,persona2026}. A second strand relates activation interventions to parameter updates: Adila et al.\ derive first-order conditions under which weight updates can be represented as activation shifts, and use this relation to motivate a principled choice of intervention sites \cite{adila2026}. This is closely related to the present work, but its main question is the correspondence between parameter- and activation-space adaptation; here the object of comparison is instead a single intervention shared by many inputs, with feasibility and interference analysed through the sample-space response geometry.
 
-A third strand formulates inference-time steering in control-theoretic terms. LiSeCo controls the trajectory of generated-token activations through context-dependent interventions \cite{cheng2026}; Skifstad et al. model layer-wise LLM dynamics with local linear systems and feedback control \cite{skifstad2026}; and sparse internal control studies how a small set of internal nodes can be selected to control task-defined behaviour while limiting off-target changes \cite{zhang2026}. Other recent work studies position-dependent interventions learned to imitate prompting, or develops a Bayesian account relating activation steering to in-context learning \cite{heyman2026,bigelow2026}. These approaches address dynamic generation, feedback, sparse site selection or the interpretation of latent semantic control. The present report focuses on a complementary, deliberately smaller problem: comparing intervention families under a common set of sample-wise margin constraints, using one response kernel to expose their geometry before optimisation. The emphasis on shared interventions is also motivated by evidence that steering reliability varies substantially across inputs \cite{tan2024}.
+A third strand formulates inference-time steering in control-theoretic terms. LiSeCo controls the trajectory of generated-token activations through context-dependent interventions \cite{cheng2026}; Skifstad et al.\ model layer-wise LLM dynamics with local linear systems and feedback control \cite{skifstad2026}; and sparse internal control studies how a small set of internal nodes can be selected to control task-defined behaviour while limiting off-target changes \cite{zhang2026}. Other recent work studies position-dependent interventions learned to imitate prompting, or develops a Bayesian account relating activation steering to in-context learning \cite{heyman2026,bigelow2026}. These approaches address dynamic generation, feedback, sparse site selection or the interpretation of latent semantic control. The present report focuses on a complementary, deliberately smaller problem: comparing intervention families under a common set of sample-wise margin constraints, using one response kernel to expose their geometry before optimisation. The emphasis on shared interventions is also motivated by evidence that steering reliability varies substantially across inputs \cite{tan2024}.
 
 The project does not propose a new tangent kernel, steering primitive or optimiser. The Hadamard factorisation of $K$ follows from the standard forward/backward structure of tangent kernels \cite{jacot2018,lou2022}, and the solvers are established methods (\cref{sec:control}). Its contribution is a common analytical and experimental protocol for comparing feasibility, intervention cost, interference and effective dimension across existing intervention families. The scope is intentionally limited to an MLP on MNIST and a two-block Transformer on a synthetic colour-naming task, with one training seed per model. The experiments therefore do not establish conclusions about large language models; transfer to an open-weight LLM is a natural next step.
 
@@ -197,14 +197,14 @@ The problem is one of \emph{ensemble control}: a single control must steer $n$ d
 
 \subsection{Behaviours as margin constraints}\label{sec:behaviour}
 A \emph{rule} $q=(s_q,t_q)$ asks the samples $I_q$ of class $s_q$ ($n_q=|I_q|$, $n=\sum_q n_q$) to be classified $t_q\in\{0,\dots,9\}$.
-For sample $i$ define the \emph{competitor} $c_i=\argmax_{k\neq t}z_k(x_i)$ and the \emph{margin} and \emph{residual}
+For sample $i$ define the \emph{competitor} $c_i=\argmax_{k\neq t_i}z_k(x_i)$ and the \emph{margin} and \emph{residual}
 \begin{equation}
-m_i(\theta)=z_{t}(x_i;\theta)-z_{c_i}(x_i;\theta)=\min_{k\ne t}\,(z_t-z_k),\qquad r_i=\gamma-m_i .
+m_i(\theta)=z_{t_i}(x_i;\theta)-z_{c_i}(x_i;\theta)=\min_{k\ne t_i}\,(z_{t_i}-z_k),\qquad r_i=\gamma-m_i.
 \label{eq:margin}
 \end{equation}
 The margin is how much the target logit exceeds the best rival; $\gamma>0$ (here $\gamma=1$, in logit units) is the margin we ask for;
 $r_i$ is the margin still missing. The competitor is recomputed at the current parameters.
-For \emph{suppress} the target is ``any class'': $c_i=s$ and $t_i=\argmax_{k\ne s}z_k$.
+For \emph{suppress} the target is ``any class'': $c_i=s_q$ and $t_i=\argmax_{k\ne s_q}z_k$.
 
 \begin{table}[t]
 \centering\small
@@ -221,14 +221,14 @@ $\mathrm{suppress}(c)$ & $c\to *$ & class $c$ loses primacy; no alternative impo
 \end{table}
 
 \begin{lemma}[success $\Leftrightarrow$ positive margin]\label{lem:margin}
-For $t\in\{0..9\}$: $m_i>0\iff\argmax_k z_k=t$. For suppress: $m_i>0\iff\argmax_k z_k\ne s$. Hence $m_i\ge\gamma>0$ implies the label change with a safety margin.
+For $t_i\in\{0,\dots,9\}$: $m_i>0\iff\argmax_k z_k=t_i$. For suppress: $m_i>0\iff\argmax_k z_k\ne s_q$. Hence $m_i\ge\gamma>0$ implies the label change with a safety margin.
 \end{lemma}
 \begin{proof}
-$m_i=\min_{k\ne t}(z_t-z_k)>0$ iff $z_t>z_k$ for all $k\ne t$. For suppress, $\max_{k\neq s}(z_k-z_s)>0$ iff some $z_k$ exceeds $z_s$.
+$m_i=\min_{k\ne t_i}(z_{t_i}-z_k)>0$ iff $z_{t_i}>z_k$ for all $k\ne t_i$. For suppress, $\max_{k\neq s_q}(z_k-z_{s_q})>0$ iff some $z_k$ exceeds $z_{s_q}$.
 \end{proof}
 
 \begin{lemma}[a frozen competitor is optimistic]\label{lem:frozen}
-For any fixed $c\ne t$, $z_t-z_c\ge m_i$, with equality iff $c$ is the current competitor.
+For any fixed $c\ne t_i$, $z_{t_i}-z_c\ge m_i$, with equality iff $c$ is the current competitor.
 \end{lemma}
 \noindent
 So linearising with a frozen competitor can overestimate the margin as soon as another class overtakes it;
@@ -302,16 +302,16 @@ The sensitivities are cheap: the network processes each sample independently, so
 one backward pass of $\sum_i m_i$ returns every $g_i$ at once.
 In a ReLU network, with $D_k=\diag(\mathbb 1[a_k>0])$,
 \begin{gather*}
-g_i^\top=(e_t-e_c)^\top W_LD_{L-1}W_{L-1}\cdots W_{\ell+1}D_\ell\qquad(\text{weight site, }u=a_\ell),\\
-g_i=e_t-e_c\qquad(\text{readout, }u=a_L=z),
+g_i^\top=(e_{t_i}-e_{c_i})^\top W_LD_{L-1}W_{L-1}\cdots W_{\ell+1}D_\ell\qquad(\text{weight site, }u=a_\ell),\\
+g_i=e_{t_i}-e_{c_i}\qquad(\text{readout, }u=a_L=z),
 \end{gather*}
-which is the backward recursion $p_L=e_t-e_c$, $p_{\ell-1}=(\partial f_\ell/\partial h_{\ell-1})^\top p_\ell$: back-propagation is the adjoint equation of the discrete-time system of \cref{sec:setting}.
+which is the backward recursion $p_L=e_{t_i}-e_{c_i}$, $p_{\ell-1}=(\partial f_\ell/\partial h_{\ell-1})^\top p_\ell$: back-propagation is the adjoint equation of the discrete-time system of \cref{sec:setting}.
 Hence $J_i=(\text{costate downstream})\otimes(\text{state seen by the control})$.
 
 \paragraph{When is the linearisation exact?}
 With one perturbed site in a ReLU network, each logit is continuous and piecewise affine in the dose $s$.
-For a competitor $c_i$ frozen at the WT point, the gap $z_t-z_{c_i}$ is affine until the first change in the downstream ReLU activation pattern; after such a change its slope may change.
-The true multiclass margin $m_i=\min_{k\ne t}(z_t-z_k)$ has an additional source of piecewise-affine changes when the identity of the leading competitor changes.
+For a competitor $c_i$ frozen at the WT point, the gap $z_{t_i}-z_{c_i}$ is affine until the first change in the downstream ReLU activation pattern; after such a change its slope may change.
+The true multiclass margin $m_i=\min_{k\ne t_i}(z_{t_i}-z_k)$ has an additional source of piecewise-affine changes when the identity of the leading competitor changes.
 At the readout there are no downstream ReLUs, so every frozen-competitor gap is exactly affine in $\delta$; the multiclass margin can nevertheless have kinks when its competitor changes.
 The relative linear error measured out of sample is
 \begin{equation}
@@ -335,7 +335,7 @@ Its meaning: $J_i\delta_j=K_{ij}$ for $\delta_j=J_j^\top$ (the steepest-ascent d
 It is the \emph{response Gramian}, the analogue of a controllability Gramian: it will turn out that small eigenvalues are weakly controllable modes (\cref{sec:control}).
 
 Three structures recur. \emph{Constant site:} $K=GG^\top$. \emph{Gate:} $\varphi_i^\top\varphi_j=\mathbb 1[\pi_i=\pi_j]$, so $K=(GG^\top)\odot\mathbb 1[\text{same branch}]$ is block-diagonal (the two branches decouple).
-\emph{Readout weights, swap:} $g_i=e_t-e_c$ with $c$ the other class of the pair, so $g_i^\top g_j=2s_is_j$ with $s_i=+1$ for $a\to b$ and $-1$ for $b\to a$, and $K=2\diag(s)HH^\top\diag(s)$ where $H$ stacks the input features of the layer.
+\emph{Readout weights, swap:} $g_i=e_{t_i}-e_{c_i}$ with $c_i$ the other class of the pair, so $g_i^\top g_j=2s_is_j$ with $s_i=+1$ for $a\to b$ and $-1$ for $b\to a$, and $K=2\diag(s)HH^\top\diag(s)$ where $H$ stacks the input features of the layer.
 
 \paragraph{Out-of-sample generalisation is kernel regression.}
 If $\delta=J^\top\lambda$, a new input $x$ has $\Delta m(x)=J_x\delta=k(x)^\top\lambda$ with $k(x)_j=(g_x^\top g_j)(\varphi_x^\top\varphi_j)$.
@@ -358,7 +358,7 @@ $\min_\delta\max_{\lambda\ge0}\ \lambda^\top(\tilde r-\tilde J\delta)-\tfrac12\|
 the function is strongly convex in $\delta$ and concave in $\lambda$, so min and max can be swapped (Sion \cite{sion1958}).
 Minimising in $\delta$ gives $\delta=a^{-1}Q^{-1}\tilde J^\top\lambda$, and after the rescaling $\lambda=a\hat\lambda$:
 \begin{equation}
-\hat\lambda=\argmin_{\lambda\ge0}\ \tfrac12\lambda^\top(K_Q+aI)\lambda-\tilde r^\top\lambda,\qquad \hat\delta=Q^{-1}\tilde J^\top\hat\lambda .
+\hat\lambda=\argmin_{\lambda\ge0}\ \tfrac12\lambda^\top(K_Q+aI)\lambda-\tilde r^\top\lambda,\qquad \hat\delta=Q^{-1}\tilde J^\top\hat\lambda.
 \label{eq:dual}
 \end{equation}
 This is a non-negative least-squares (NNLS) problem \cite{lawson1974}: with the Cholesky factor $K_Q+aI=LL^\top$, $\hat\lambda=\argmin_{\lambda\ge0}\|L^\top\lambda-L^{-1}\tilde r\|^2$. Its size is $n$, not $p$.
@@ -379,7 +379,7 @@ $K_Q=K-\kappa(J\hat U^\top)S^{-1}(\hat UJ^\top)$ (proof in \cref{app:derivations
 
 \paragraph{Non-linear control: Levenberg--Marquardt.}
 \Cref{eq:primal} uses the linearised margins. The same one-sided penalty can be evaluated on the true network, $F(\delta)=\tfrac12\|[r(\delta)]_+\|^2+\tfrac a2\delta^\top Q\delta$ with $r(\delta)=\gamma-m(\theta+\delta)$ (balanced, competitor recomputed), and minimised by Levenberg--Marquardt (LM) \cite{levenberg1944,marquardt1963}:
-at the current $\delta$ recompute $J(\delta)$ and $r(\delta)$, keep the active set $\mathcal A=\{i:r_i>0\}$ and solve the damped step, in dual form and with $c=a+\mu$,
+at the current $\delta$ recompute $J(\delta)$ and $r(\delta)$, keep the active set $\mathcal A=\{i:r_i>0\}$ and solve the damped step, in dual form and with $c=a+\mu$ (and $K_{Q,\mathcal A}=J_{\mathcal A}Q^{-1}J_{\mathcal A}^\top$),
 \begin{equation}
 d=Q^{-1}J_{\mathcal A}^\top\big(K_{Q,\mathcal A}+cI\big)^{-1}\Big(\rho+\tfrac ac J_{\mathcal A}\delta\Big)-\tfrac ac\,\delta,\qquad\rho=r_{\mathcal A},
 \label{eq:lm}
@@ -429,7 +429,7 @@ The three expressions in \cref{eq:gamma} coincide. Moreover (i) $\Gamma=0\iff0\i
 \begin{proof}
 $\min_i J_i\delta=\min_{\lambda\in\Delta_n}\lambda^\top J\delta$ (linear in $\lambda$, minimum at a vertex). The map $(\lambda,\delta)\mapsto\lambda^\top J\delta$ is bilinear on two compact convex sets, so the minimax theorem applies:
 $\max_{\|\delta\|\le1}\min_\lambda(J^\top\lambda)^\top\delta=\min_\lambda\|J^\top\lambda\|=\min_\lambda\sqrt{\lambda^\top K\lambda}$, which is the distance of $0$ from $\conv\{J_i\}$ because $J^\top\lambda=\sum_i\lambda_iJ_i^\top$.
-(i) is Gordan's alternative; (ii) follows from $\hat\delta=\delta/\|\delta\|$ having $\min_iJ_i\hat\delta\le\Gamma$; (iii) from $\lambda=e_i$, and $\Gamma\le\min_i\|J_i\|\le\sqrt{\operatorname{mean}\|J_i\|^2}$ with equality iff all rows have equal norm and, by strict convexity of the norm, coincide.
+(i) is Gordan's alternative; (ii) follows from $\hat\delta=\delta/\|\delta\|$ having $\min_iJ_i\hat\delta\le\Gamma$; (iii) from $\lambda=e_i$, and $\Gamma\le\min_i\|J_i\|\le\sqrt{\frac{1}{n}\sum_i\|J_i\|^2}$ with equality iff all rows have equal norm and, by strict convexity of the norm, coincide.
 \end{proof}
 
 \begin{figure}[!htbp]
@@ -502,9 +502,8 @@ The exact cancellation is most clearly stated for the pairwise source--target lo
 \]
 for every finite $v$. In particular, for any WT-correct class-$a$ sample $x_a$ and class-$b$ sample $x_b$, a successful swap would require
 \[
-(w_b-w_a)^\top v>z_a(x_a)-z_b(x_a)>0,
-\qquad
-(w_b-w_a)^\top v<z_a(x_b)-z_b(x_b)<0,
+(w_b-w_a)^\top v>z_a(x_a)-z_b(x_a)>0,\qquad
+(w_b-w_a)^\top v<z_a(x_b)-z_b(x_b)<0.
 \]
 These inequalities are incompatible. A complete swap is therefore impossible for a constant intervention immediately before a linear head, at any dose.
 The equality above concerns pairwise logit-gap changes, not necessarily the re-computed multiclass margins $m_i=z_{t_i}-\max_{k\ne t_i}z_k$: those margins need not remain opposite if their strongest competitors change. The opposite Jacobian rows and $\Gamma=0$ are the corresponding local statement at WT. It suffices that one WT-correct sample per block is present; adding further rows cannot remove the origin from the convex hull. Here $c_{ab}$ is the interference coefficient defined below.
@@ -529,7 +528,7 @@ $\Gamma=\sqrt2\,\max_{\|\hat w\|=1}\min_i s_i\hat w^\top h_i=\sqrt2\,\gamma_{\rm
 In particular $\Gamma>0$ iff the two classes of features are strictly linearly separable through the origin, and $\|\delta W\|_F\ge\bar r/\Gamma$ for a uniform margin $\bar r$.
 \end{proposition}
 
-\paragraph{\texorpdfstring{Interference $c_{ab}$ and mean-field cost $\rho_{\mathrm{MF}}$}{Interference c_ab and mean-field cost rho_MF}.}
+\paragraph{\texorpdfstring{Interference $c_{ab}$ and mean-field cost $\rho_{\mathrm{MF}}$}{Interference c\_ab and mean-field cost rho\_MF}.}
 For a swap with blocks $I_1,I_2$ let $\bar j_q=\frac1{n_q}\sum_{i\in I_q}J_i$ be the mean row, $M_{qq'}=\bar j_q\bar j_{q'}^\top=\frac1{n_qn_{q'}}\sum_{i\in I_q,j\in I_{q'}}K_{ij}$ their Gram matrix, and $\bar r_q$ the mean missing margin.
 \[
 c_{ab}=\frac{M_{12}}{\sqrt{M_{11}M_{22}}}=\cos(\bar j_1,\bar j_2)\in[-1,1],
@@ -629,7 +628,7 @@ Rows of $\delta E$ for tokens that never appear in the samples (colours other th
 
 \begin{proposition}[exact row exchange]\label{prop:swap}
 Let $\delta E_a=E_b-E_a$, $\delta E_b=E_a-E_b$, all other rows zero. A sequence with colour $a$ becomes identical to the sequence with colour $b$ in the same position and with the same fillers, so it receives exactly the prediction of the WT for that sequence; sequences of other classes contain neither $a$ nor $b$ and do not change ($\Dother=0$).
-The relative norm of this solution is $\rho_{\rm swap}=\sqrt2\,\|E_a-E_b\|/\|E\|_F$.
+The relative norm of this solution is $\rho_{\rm swap}=\sqrt2\,\|E_a-E_b\|_F/\|E\|_F$.
 \end{proposition}
 \noindent
 This is an exact, non-perturbative transformation (an element of the permutation group of tokens acting on the vocabulary) and needs no linearisation.
@@ -662,18 +661,18 @@ If the perturbation adds a constant $p$ to all features, standardising the pertu
 \section{Data, models and common protocol}\label{sec:setup}
 
 \subsection{MNIST data and class pairs}\label{sec:mnist}
-Images are scaled to $[0,1]$. The 60\,000 training images are split by a seeded permutation (seed $0$) into a held-out pool of $10\,000$ images (the SELECT set) and $50\,000$ construction images; the official $10\,000$ test images form TEST.
+Images are scaled to $[0,1]$. The $60\,000$ training images are split by a seeded permutation (seed $0$) into a held-out pool of $10\,000$ images (the SELECT set) and $50\,000$ construction images; the official $10\,000$ test images form TEST.
 The network is trained on the construction set only, so neither SELECT nor TEST is ever seen in training; the checkpoint stores its split specification and loading aborts if it differs from the one used by the experiments.
 Per class, the construction images are put in a deterministic order (seed $1009+c$); the first $N_{\rm J}=100$ per rule build $J$, and the entries $1000$--$1009$ build $H_o$ (disjoint from them).
-The 45 class pairs are divided into $5$ \emph{tuning pairs} (used during development for hyper-parameter choices and never reported), the \emph{reference pair} $(2,5)$ used for illustration, and $40$ \emph{evaluation pairs} (which include the reference pair) on which all statistics are computed. E1 uses all 45.
+The $45$ class pairs are divided into $5$ \emph{tuning pairs} (used during development for hyper-parameter choices and never reported), the \emph{reference pair} $(2,5)$ used for illustration, and $40$ \emph{evaluation pairs} (which include the reference pair) on which all statistics are computed. E1 uses all $45$.
 
 \subsection{Colour-naming task}\label{sec:color}
-A sequence has $L=8$ tokens: one colour $c\in\{0,\dots,9\}$ at a position $\pi\in\{0,\dots,6\}$, filler tokens (4 types) in the other six non-final positions, and a constant query token in the last one. The vocabulary has $10+4+1=15$ tokens and the label is $c$.
+A sequence has $L=8$ tokens: one colour $c\in\{0,\dots,9\}$ at a position $\pi\in\{0,\dots,6\}$, filler tokens ($4$ types) in the other six non-final positions, and a constant query token in the last one. The vocabulary has $10+4+1=15$ tokens and the label is $c$.
 There are $N=10\cdot7\cdot4^6=286\,720$ distinct sequences. The construction ($45\,000$), SELECT ($5\,000$) and TEST ($10\,000$) sets are drawn without replacement from a single seeded permutation, hence \emph{disjoint sets of sequences}; no sequence in SELECT or TEST is seen in training or used to build $J$.
-For each class, $N_{\rm J}=80$ construction sequences build $J$ and the next $500$ feed the probe. The same 40 evaluation pairs are used.
+For each class, $N_{\rm J}=80$ construction sequences build $J$ and the next $500$ feed the probe. The same $40$ evaluation pairs are used.
 
 \subsection{Models and training}\label{sec:models}
-\paragraph{MLP.} A fully connected ReLU network $784\to128\to96\to64\to10$ (four affine layers, $119\,722$ parameters), whose layers we call L1--L4 (L4 is the readout; weight shapes $128{\times}784$, $96{\times}128$, $64{\times}96$, $10{\times}64$). Activation sites h1, h2, h3 are the outputs of the three ReLUs ($128$, $96$, $64$ units).
+\paragraph{MLP.} A fully connected ReLU network $784\to128\to96\to64\to10$ (four affine layers, $119\,722$ parameters), whose layers we call L1--L4 (L4 is the readout; weight shapes $128{\times}784$, $96{\times}128$, $64{\times}96$, $10{\times}64$). Activation sites $\mathrm{h1}$, $\mathrm{h2}$, $\mathrm{h3}$ are the outputs of the three ReLUs ($128$, $96$, $64$ units).
 Training: Adam, learning rate $1.2\cdot10^{-3}$, batch $256$, $20$ epochs, cross-entropy loss, seed $0$, construction set only.
 
 \paragraph{TinyLM.} An encoder-style Transformer with learned position embeddings, $d=64$, $4$ heads ($16$ dimensions each), $2$ pre-norm blocks with GELU MLP of width $256$, bidirectional attention, and a linear readout of $10$ classes on the last position. The stages are $\mathrm{embed},\mathrm{attn}_1,\mathrm{res}_1,\mathrm{attn}_2,\mathrm{res}_2$ (\cref{sec:seq}).
@@ -708,8 +707,8 @@ rank $q$ of $\hat U$ & $128$ & --\\
 regularisation $\alpha$ (relative) & $10^{-3}$ & $10^{-2}$\\
 metric weight $\kappa$ (LM) & $30$ ($0$ for LM $\kappa{=}0$) & $0$\\
 LM iterations / initial damping $\mu_0$ & $15$ / $10^{-2}\,\tr(JQ^{-1}J^\top)/n$ & $3$ / same\\
-dose grid & \multicolumn{2}{c}{$\rho\in\{0\}\cup\mathrm{geomspace}(10^{-3},3;60)$, step $\times1.145$}\\
-fine refinement & \multicolumn{2}{c}{8 points below the first feasible $\rho$ (step $\approx1.016$)}\\
+dose grid & \multicolumn{2}{c}{$\rho\in\{0\}\cup\operatorname{geomspace}(10^{-3},3;60)$, step $\times1.145$}\\
+fine refinement & \multicolumn{2}{c}{$8$ points below the first feasible $\rho$ (step $\approx1.016$)}\\
 random directions $N_{\rm null}$ & $20$ & $20$\\
 \bottomrule
 \end{tabular}
@@ -719,7 +718,7 @@ Competitors are recomputed at every point; the baseline accuracy $\mathrm{Acc}_0
 
 \paragraph{Statistics.}
 The statistical unit is the class pair. The $40$ evaluation pairs overlap in their class labels, and the same class-specific held-out examples are reused in multiple pairs; pair-level observations are therefore dependent. Confidence intervals and $p$-values are descriptive rather than population-level guarantees, and effect sizes, uncertainty ranges and leave-one-class-out stability matter more than thresholded significance alone.
-We use: medians with 95\% percentile-bootstrap intervals over pairs ($B=4000$) \cite{efron1979}; Wilson intervals for proportions \cite{wilson1927}; Spearman's rank correlation with bootstrap intervals; for paired differences a sign-flip permutation test (exact for $n\le16$, otherwise Monte Carlo with $N=20\,000$ and $p=(1+\#\{\ge\})/(N+1)$); exact McNemar tests \cite{mcnemar1947} for paired feasibility; Bonferroni correction over the declared family of comparisons; and a leave-one-class-out analysis (recompute the statistic dropping, in turn, all pairs containing class $c$) to check that no single class drives a conclusion.
+We use: medians with $95\%$ percentile-bootstrap intervals over pairs ($B=4000$) \cite{efron1979}; Wilson intervals for proportions \cite{wilson1927}; Spearman's rank correlation with bootstrap intervals; for paired differences a sign-flip permutation test (exact for $n\le16$, otherwise Monte Carlo with $N=20\,000$ and $p=(1+\#\{\ge\})/(N+1)$); exact McNemar tests \cite{mcnemar1947} for paired feasibility; Bonferroni correction over the declared family of comparisons; and a leave-one-class-out analysis (recompute the statistic dropping, in turn, all pairs containing class $c$) to check that no single class drives a conclusion.
 Where the smallest attainable $p$ is bounded, an inequality is reported instead of a number.
 
 \paragraph{Execution order.} E3, E7 and the inference case study depend on the layer selected by E2 and recorded in its output; the implementation dependencies are summarised in \cref{app:artifacts}. Exact commands and environment details belong with the repository code.
@@ -737,10 +736,10 @@ Result tables and plots below are placeholders to be filled from \file{results/*
 \paragraph{Independent check.} The Khatri--Rao Jacobian $J_i=g_i\otimes\varphi_i$ (one backward pass) is compared with the Jacobian obtained by reverse-mode differentiation with respect to the layer weights; the maximum relative error is reported.
 
 \begin{figure}[!htbp]\centering\plot{exp1_geometry.png}{7cm}
-\caption{E1. (A) share of susceptibility per weight layer; (B) spectra of $\tilde K$ over the 45 pairs; (C) capacity $\Grel$ per site family; (D) interference $c_{ab}$ per site family.}\label{fig:e1}\end{figure}
+\caption{E1. (A) share of susceptibility per weight layer; (B) spectra of $\tilde K$ over the $45$ pairs; (C) capacity $\Grel$ per site family; (D) interference $c_{ab}$ per site family.}\label{fig:e1}\end{figure}
 
 \begin{table}[!htbp]\centering\small
-\caption{E1. Medians over the 45 pairs. $\hat S$ share: normalised susceptibility (weights only).}\label{tab:e1}
+\caption{E1. Medians over the $45$ pairs. $\hat S$ share: normalised susceptibility (weights only).}\label{tab:e1}
 \begin{tabular}{@{}lccccc@{}}
 \toprule
 Site & $\hat S$ share & PR & $\Grel$ & $c_{ab}$ & $\rhoMF$\\
@@ -760,7 +759,7 @@ h1, h2, h3 (gate) & -- & \ph & \ph & \ph & \ph\\
 \subsection{E2 -- Dose--response and cost per layer}\label{sec:e2}
 \paragraph{Question.} How much, in relative norm, does it cost to swap two classes acting on a single layer, and what is the contribution of re-linearisation and of the metric $Q$ (Q2)?
 \paragraph{Design.} Four layers $\times$ three solvers (\cref{tab:solvers}) $\times$ $40$ pairs. For each cell: solve on construction samples; choose the dose on SELECT (grid plus refinement) giving $C$; report $\CR_{ab}$, $\CR_{ba}$, $\Dother$ on TEST at that dose and the whole curve $\CRmin(\rho)$; run the random-direction control; record $\rhoMF$. The cost of a layer is that of LM, the most capable solver; the layer with most feasible pairs, then lowest median $C$, then highest median $M$, is passed on to E3, E7 and the qualitative inspection.
-\paragraph{Comparisons (family of 11, Bonferroni $\times11$).} Paired differences in $\log C$ for L4 vs.\ each other layer (LM) are computed only on complete pairs for which both compared cells are feasible; the number of such pairs is reported, and $C=\infty$ is never log-transformed. Feasibility is compared separately over all pairs with exact McNemar tests: LM $\kappa{=}0$ vs.\ linear in each layer (4) and LM vs.\ LM $\kappa{=}0$ in each layer (4). We also report the Spearman correlation between $\rhoMF$ and measured $C$, and median $C/\rhoMF$ (distance from the linear lower bound).
+\paragraph{Comparisons (family of $11$, Bonferroni $\times11$).} Paired differences in $\log C$ for L4 vs.\ each other layer (LM) are computed only on complete pairs for which both compared cells are feasible; the number of such pairs is reported, and $C=\infty$ is never log-transformed. Feasibility is compared separately over all pairs with exact McNemar tests: LM $\kappa{=}0$ vs.\ linear in each layer ($4$) and LM vs.\ LM $\kappa{=}0$ in each layer ($4$). We also report the Spearman correlation between $\rhoMF$ and measured $C$, and median $C/\rhoMF$ (distance from the linear lower bound).
 
 \begin{figure}[!htbp]\centering\plot{exp2_dose_response.png}{6.5cm}
 \caption{E2. (A) median dose--response curves $\CRmin(\rho)$ per layer and solver; (B) cost $C$ per pair ($\infty$ marked); (C) measured $C$ against $\rhoMF$ (points above the diagonal indicate non-linearity or heterogeneity).}\label{fig:e2a}\end{figure}
@@ -769,10 +768,10 @@ h1, h2, h3 (gate) & -- & \ph & \ph & \ph & \ph\\
 
 \begin{table}[!htbp]\centering\small
 \newcommand{\rowph}[2]{#1 & #2 & \ph & \ph & \ph & \ph & \ph \\}
-\caption{E2. Feasibility, cost and TEST metrics (median [95\% CI] over pairs; $\CRmin$ and $\Dother$ over feasible cells).}\label{tab:e2}
+\caption{E2. Feasibility, cost and TEST metrics (median [$95\%$ CI] over pairs; $\CRmin$ and $\Dother$ over feasible cells).}\label{tab:e2}
 \begin{tabular}{@{}llccccc@{}}
 \toprule
-Layer & Solver & feasible/40 & $C$ & $\CRmin$ & $\Dother$ & $M$\\
+Layer & Solver & feasible/$40$ & $C$ & $\CRmin$ & $\Dother$ & $M$\\
 \midrule
 \rowph{L1}{linear}\rowph{L1}{LM $\kappa{=}0$}\rowph{L1}{LM}
 \rowph{L2}{linear}\rowph{L2}{LM $\kappa{=}0$}\rowph{L2}{LM}
@@ -780,7 +779,7 @@ Layer & Solver & feasible/40 & $C$ & $\CRmin$ & $\Dother$ & $M$\\
 \rowph{L4}{linear}\rowph{L4}{LM $\kappa{=}0$}\rowph{L4}{LM}
 \bottomrule
 \end{tabular}
-\par\smallskip Selected layer: \tbd{layer}. Paired tests (11): \tbd{ratios of $C$, number of complete pairs, adjusted $p$, leave-one-class-out range}.
+\par\smallskip Selected layer: \tbd{layer}. Paired tests ($11$): \tbd{ratios of $C$, number of complete pairs, adjusted $p$, leave-one-class-out range}.
 \end{table}
 
 % ---------------------------------------------------------------- E3
@@ -803,7 +802,7 @@ Equivalently, it is the posterior variance normalised by the prior variance in t
 \begin{itemize}
 \item \emph{A -- prediction vs.\ reality.} Reference pair, $200+200$ TEST samples per direction never used to build $\delta$: predicted margin $m_0+sJ_x\delta$ against the real margin of $\theta+s\delta$, competitor frozen at the WT runner-up, in every layer; summary $\varepsilon_{\rm lin}$ (\cref{eq:eps}).
 \item \emph{B -- learning curve.} $\CRmin$ on TEST against the number $n\in\{10,25,50,100,200\}$ of samples per direction that define $J$, median and IQR over pairs; the median PR of $K$ (E1) is marked as a reference scale for the effective number of response directions. PR is descriptive and does not by itself imply a sample-size threshold for out-of-sample saturation; whether a plateau occurs is assessed empirically.
-\item \emph{C -- reliability per input.} $40$ pairs, $100$ TEST samples per direction, at the working dose. Two predictors measurable before perturbing: novelty $\nu(x)$ (\cref{eq:novelty}) and the confidence proxy $=-m^{\rm WT}$, i.e. the negative WT target margin or target-margin deficit in logit units. This is a score-space quantity relative to the strongest competitor, not a Euclidean or geometric distance from the decision boundary. Success rate per quintile of each predictor (Wilson intervals) and Spearman correlation per pair (median and bootstrap interval over pairs; unit = pair).
+\item \emph{C -- reliability per input.} $40$ pairs, $100$ TEST samples per direction, at the working dose. Two predictors measurable before perturbing: novelty $\nu(x)$ (\cref{eq:novelty}) and the confidence proxy $-m^{\rm WT}$, i.e.\ the negative WT target margin or target-margin deficit in logit units. This is a score-space quantity relative to the strongest competitor, not a Euclidean or geometric distance from the decision boundary. Success rate per quintile of each predictor (Wilson intervals) and Spearman correlation per pair (median and bootstrap interval over pairs; unit = pair).
 \end{itemize}
 \begin{figure}[!htbp]\centering\plot{exp3_linear_theory.png}{7.5cm}
 \caption{E3. Top: predicted vs.\ real margin per layer. Bottom: learning curve (B) and success rate per quintile of novelty (C) and of confidence (D).}\label{fig:e3}\end{figure}
@@ -825,7 +824,7 @@ $\varepsilon_{\rm lin}$ & \ph & \ph & \ph & \ph & \ph & \ph\\
 For a direct comparison along the same network connection, an intervention on $h_\ell$ is paired with an update of its outgoing matrix $W_{\ell+1}$: these are respectively a state shift immediately before, and a parameter change in, the affine map that consumes $h_\ell$. By contrast, $W_\ell$ changes the upstream map that produces $h_\ell$. The full L1--L4 sweep is retained as a network-wide weight reference, but not every weight row is a same-connection counterpart of an activation row.
 \paragraph{Behaviours.} swap ($40$ pairs), push ($40$ pairs), suppress ($10$ classes); the success metric is defined consistently for all applicable methods. The two-branch gate is evaluated for swap and push. For a one-sided task $\mathrm{push}(a,b)$, the gate is instantiated at $h_3$ with \texttt{feat=gate}: a nearest-centroid probe built from the centroids of classes $a$ and $b$ defines
 \[
-\pi(x)=\mathbb{I}\!\left[\|h_3(x)-\mu_a\|_2<\|h_3(x)-\mu_b\|_2\right],
+\pi(x)=\mathbb{1}\!\left[\|h_3(x)-\mu_a\|_2<\|h_3(x)-\mu_b\|_2\right],
 \qquad
 \varphi(x)=\begin{bmatrix}\pi(x)\\1-\pi(x)\end{bmatrix}.
 \]
@@ -835,7 +834,7 @@ The induced shift is $\Delta h_3(x)=V\varphi(x)=\pi(x)v_1+(1-\pi(x))v_2$, with b
 \begin{figure}[!htbp]\centering\plot{exp4_sites_behaviors.png}{8.5cm}
 \caption{E4. (A--C) $M$ per method for swap, push and suppress; (D) trajectories in dose; (E) $\Grel$ per method, swap vs.\ push; (F) $M$ vs.\ $\Grel$ over all cells.}\label{fig:e4}\end{figure}
 \begin{table}[!htbp]\centering\small
-\caption{E4. $M$ (median [95\% CI] over units) and median $\Grel$ per method and behaviour.}\label{tab:e4}
+\caption{E4. $M$ (median [$95\%$ CI] over units) and median $\Grel$ per method and behaviour.}\label{tab:e4}
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
 & \multicolumn{2}{c}{swap} & \multicolumn{2}{c}{push} & \multicolumn{2}{c}{suppress}\\
@@ -853,7 +852,7 @@ L1, L2, L3, L4 (weights) & \ph & \ph & \ph & \ph & \ph & \ph\\
 % ---------------------------------------------------------------- E5
 \subsection{E5 -- Transfer to a Transformer}\label{sec:e5}
 \paragraph{Question.} Does the formalism carry over to a model where information must flow between positions, and which sites can reach the readout (Q1, Q2)?
-\paragraph{Sites.} Two weight sites ($W_{\rm head}$, $W_{\rm embed}$) and five additive activation sites on the colour row (embed, attn$_1$, res$_1$, attn$_2$, res$_2$), for the 40 evaluation pairs. (The former mlp$_1$, mlp$_2$ stages coincide with res$_1$, res$_2$ and are not repeated.)
+\paragraph{Sites.} Two weight sites ($W_{\rm head}$, $W_{\rm embed}$) and five additive activation sites on the colour row (embed, attn$_1$, res$_1$, attn$_2$, res$_2$), for the $40$ evaluation pairs. (The former mlp$_1$, mlp$_2$ stages coincide with res$_1$, res$_2$ and are not repeated.)
 \paragraph{Protocol.} Fixed solver, no tuning (\cref{tab:hyper}). A bidirectional swap gives $C$ and $M_{\min}=M$; a one-way task $a\to b$ (solver and dose chosen for that task alone, on the halved grid $\mathrm{RHO}[::2]$) gives $M_{\rm uni}$, not computed for $W_{\rm embed}$ because of the Jacobian cost.
 \emph{Infeasible} means infeasible \emph{with this solver}, not impossible. $C$ is in units of $\|W\|_F$ or $\|h\|$ and is comparable only within a family; across families only $M_{\min}$, $M_{\rm uni}$ and feasibility are compared.
 \paragraph{Controls and diagnostics.}
@@ -863,9 +862,9 @@ L1, L2, L3, L4 (weights) & \ph & \ph & \ph & \ph & \ph & \ph\\
 \item \emph{Free success:} $\CRmin$ free $=\max_\rho\min(\CR_{ab},\CR_{ba})$ on SELECT without the damage constraint, and $\Dother(\rho{=}1)$.
 \item \emph{Null control:} random directions of equal norm and support.
 \item \emph{Probe} on feasible cells (\cref{sec:seq}): $\mathrm{probe}_{\rm WT}$, transfer, refit and the counts of swap / invariant / erasure / mixed.
-\item \emph{Analytic reference} for $W_{\rm embed}$: $\rho_{\rm swap}$ of \cref{prop:swap} for each pair, to be compared with the solver's $C$. \tbd{not yet computed by the script: needs $\|E_a-E_b\|/\|E\|_F$ and the WT accuracy of the two classes}
+\item \emph{Analytic reference} for $W_{\rm embed}$: $\rho_{\rm swap}$ of \cref{prop:swap} for each pair, to be compared with the solver's $C$. \tbd{not yet computed by the script: needs $\|E_a-E_b\|_F/\|E\|_F$ and the WT accuracy of the two classes}
 \end{itemize}
-\paragraph{Limits of the design.} No gate on the content (a gate on position alone does not break the sum rule at res$_2$); no internal weights (q, k, v, out, MLP) are perturbed, so ``weights vs.\ activations'' is not extended to them; the task is synthetic and the model an encoder; the 40 pairs are not independent, so medians and intervals are descriptive.
+\paragraph{Limits of the design.} No gate on the content (a gate on position alone does not break the sum rule at res$_2$); no internal weights (q, k, v, out, MLP) are perturbed, so ``weights vs.\ activations'' is not extended to them; the task is synthetic and the model an encoder; the $40$ pairs are not independent, so medians and intervals are descriptive.
 
 \begin{figure}[!htbp]\centering\plot{exp5_dose_response.png}{9cm}
 \caption{E5. Dose--response on SELECT for weight sites (left) and activation sites (right): $\CRmin(\rho)$, $\Dother(\rho)$ and cost $C$ per pair.}\label{fig:e5a}\end{figure}
@@ -873,10 +872,10 @@ L1, L2, L3, L4 (weights) & \ph & \ph & \ph & \ph & \ph & \ph\\
 \caption{E5. Top: swap plane $(\CR_{ab},\CR_{ba})$ per site. Bottom: $M_{\min}$/$M_{\rm uni}$; probe accuracies; controlled vs.\ random direction.}\label{fig:e5b}\end{figure}
 
 \begin{table}[!htbp]\centering\small
-\caption{E5. Main comparison (median [95\% CI] over pairs).}\label{tab:e5}
+\caption{E5. Main comparison (median [$95\%$ CI] over pairs).}\label{tab:e5}
 \begin{tabular}{@{}llcccc@{}}
 \toprule
-Family & Site & feasible/40 & $C$ & $M_{\min}$ & $M_{\rm uni}$\\
+Family & Site & feasible/$40$ & $C$ & $M_{\min}$ & $M_{\rm uni}$\\
 \midrule
 weights & $W_{\rm head}$ & \ph & \ph & \ph & \ph\\
 weights & $W_{\rm embed}$ & \ph & \ph & \ph & n.d.\\
@@ -913,7 +912,7 @@ attn$_2$, res$_2$ & \ph & \ph & -- & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \
 \begin{figure}[!htbp]\centering\plot{exp6_frontier.png}{5.5cm}
 \caption{E6. (A, B) frontier $F(d)$ (median and IQR over pairs) for L3 and L4; (C) $\mathrm{AUF}$ per pair, layer and solver.}\label{fig:e6}\end{figure}
 \begin{table}[!htbp]\centering\small\setlength{\tabcolsep}{4pt}
-\caption{E6. Median $F(d)$ on TEST, $\mathrm{AUF}$ [95\% CI] and TEST damage at $d=5\%$.}\label{tab:e6}
+\caption{E6. Median $F(d)$ on TEST, $\mathrm{AUF}$ [$95\%$ CI] and TEST damage at $d=5\%$.}\label{tab:e6}
 \begin{tabular}{@{}llccccccccc@{}}
 \toprule
 Layer & Solver & $F(0)$ & $F(0.5\%)$ & $F(1\%)$ & $F(2\%)$ & $F(5\%)$ & $F(10\%)$ & $F(20\%)$ & AUF & $\Dother(5\%)$\\
@@ -935,7 +934,7 @@ L4 & LM & \ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph\\
 \paragraph{Summary.} $r^\star$ (strict and practical; emp / diag / trunc) with leave-one-class-out ranges (\cref{sec:rank}).
 \paragraph{Internal checks.} $E(k)=1$, $M_{\rm tr}(k)=M(k)$, $C_{\rm tr}(k)=C(k)$ are asserted; $C(k)$ is intended to match the E2 cost of the same layer and solver, and the script reports the discrepancy when the E2 file exposes it. \tbd{state whether this cross-check actually ran}
 \begin{figure}[!htbp]\centering\plot{exp7_rank.png}{4.5cm}
-\caption{E7. Median [95\% CI] against rank: $\Grel$, $\rhoMF$, $M$ (solved in the subspace vs.\ truncated), $C$, and the captured energy $E(r)$; vertical lines mark $r^\star$.}\label{fig:e7a}\end{figure}
+\caption{E7. Median [$95\%$ CI] against rank: $\Grel$, $\rhoMF$, $M$ (solved in the subspace vs.\ truncated), $C$, and the captured energy $E(r)$; vertical lines mark $r^\star$.}\label{fig:e7a}\end{figure}
 \begin{figure}[!htbp]\centering\plot{exp7_rank_tests.png}{5cm}
 \caption{E7. (A) $-\log_{10}p_{\rm adj}$ of each quantity against the dense solution; (B) robustness of $r^\star$ under leave-one-class-out.}\label{fig:e7b}\end{figure}
 \begin{table}[!htbp]\centering\small
@@ -1072,7 +1071,7 @@ $Q$, $\kappa$, $H_o$ & cost metric $I+\kappa H_o$; weight of the non-interferenc
 $\alpha$, $a$, $\mu$ & relative regularisation; absolute regularisation $\alpha\tr(K_Q)/n$; LM damping\\
 $\lambda$, $\hat\lambda$ & dual multipliers (shadow prices) of the margin constraints\\
 $S$, PR & susceptibility $\tr\tilde K$; participation ratio (effective number of response directions)\\
-$\Gamma$, $\Grel$ & capacity (distance of $0$ from the hull of the rows); normalised by $\sqrt{\operatorname{mean}K_{ii}}$\\
+$\Gamma$, $\Grel$ & capacity (distance of $0$ from the hull of the rows); normalised by $\sqrt{\operatorname{mean}_i K_{ii}}$\\
 $c_{ab}$, $\rhoMF$ & cosine between mean responses of the two swap directions; mean-field (lower-bound) relative cost\\
 $\nu(x)$, $\varepsilon_{\rm lin}$ & novelty of an input; relative linear error\\
 $s$, $\rho$, $\Nsite$ & dose; relative norm $\|s\delta\|/\Nsite$; norm of the site\\
@@ -1093,9 +1092,9 @@ The truncated factor is obtained from the Gram matrix of the non-target logit Ja
 At the current $\delta$, with active set $\mathcal A$, the damped sub-problem is
 $\min_d\ \tfrac12\|\rho-J_{\mathcal A}d\|^2+\tfrac a2(\delta+d)^\top Q(\delta+d)+\tfrac\mu2d^\top Qd$.
 Setting the gradient to zero, with $c=a+\mu$: $(J_{\mathcal A}^\top J_{\mathcal A}+cQ)\,d=J_{\mathcal A}^\top\rho-aQ\delta$.
-The push-through identity $J^\top(JQ^{-1}J^\top+cI)=(J^\top J+cQ)Q^{-1}J^\top$ yields $(J^\top J+cQ)^{-1}J^\top=Q^{-1}J^\top(K_{Q,\mathcal A}+cI)^{-1}$.
-Moreover $(J^\top J+cQ)\delta=J^\top J\delta+cQ\delta$ gives $(J^\top J+cQ)^{-1}Q\delta=\tfrac1c\big[\delta-Q^{-1}J^\top(K_{Q,\mathcal A}+cI)^{-1}J\delta\big]$.
-Substituting in $d=(J^\top J+cQ)^{-1}(J^\top\rho-aQ\delta)$ gives \cref{eq:lm}.
+The push-through identity $J_{\mathcal A}^\top(J_{\mathcal A}Q^{-1}J_{\mathcal A}^\top+cI)=(J_{\mathcal A}^\top J_{\mathcal A}+cQ)Q^{-1}J_{\mathcal A}^\top$ yields $(J_{\mathcal A}^\top J_{\mathcal A}+cQ)^{-1}J_{\mathcal A}^\top=Q^{-1}J_{\mathcal A}^\top(K_{Q,\mathcal A}+cI)^{-1}$.
+Moreover $(J_{\mathcal A}^\top J_{\mathcal A}+cQ)\delta=J_{\mathcal A}^\top J_{\mathcal A}\delta+cQ\delta$ gives $(J_{\mathcal A}^\top J_{\mathcal A}+cQ)^{-1}Q\delta=\tfrac1c\big[\delta-Q^{-1}J_{\mathcal A}^\top(K_{Q,\mathcal A}+cI)^{-1}J_{\mathcal A}\delta\big]$.
+Substituting in $d=(J_{\mathcal A}^\top J_{\mathcal A}+cQ)^{-1}(J_{\mathcal A}^\top\rho-aQ\delta)$ gives \cref{eq:lm}.
 
 \section{Supplementary methodological details}
 
