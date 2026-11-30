@@ -4,3 +4,10 @@
 /checkpoints
 /data
 /results
+report.aux
+report.fdb_latexmk
+report.toc
+report.synctex.gz
+report.out
+report.log
+report.fls
