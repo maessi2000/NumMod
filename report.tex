@@ -7,6 +7,7 @@
 \usepackage{amsmath,amssymb,amsthm,mathtools,bm}
 \usepackage{booktabs,array,graphicx,xcolor,enumitem,caption,subcaption}
 \usepackage{tikz}
+\usepackage{bbm}
 \usepackage[section]{placeins}
 \usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
@@ -279,8 +280,8 @@ the difference of class means $v_{\rm DM}=\mu_{\rm src}-\mu_{\rm tgt}$ with $\mu
 It involves no optimisation: it is the line $\{s\,v_{\rm DM}:s\in\R\}$ with a signed dose.
 
 \paragraph{Gate.}
-The gate is a nearest-centroid probe on the clean state, $\pi(x)=\mathbb 1[\|u-c_a\|^2<\|u-c_b\|^2]$ with centroids $c_a=\mu_a$, $c_b=\mu_b$.
-It is a linear classifier: $\|u-c_a\|^2-\|u-c_b\|^2=-2u^\top(c_a-c_b)+\|c_a\|^2-\|c_b\|^2$, so $\pi=\mathbb 1[w_\pi^\top u>\beta]$ with $w_\pi=c_a-c_b$, $\beta=\tfrac12(\|c_a\|^2-\|c_b\|^2)$.
+The gate is a nearest-centroid probe on the clean state, $\pi(x)=\mathbbm{1}[\|u-c_a\|^2<\|u-c_b\|^2]$ with centroids $c_a=\mu_a$, $c_b=\mu_b$.
+It is a linear classifier: $\|u-c_a\|^2-\|u-c_b\|^2=-2u^\top(c_a-c_b)+\|c_a\|^2-\|c_b\|^2$, so $\pi=\mathbbm{1}[w_\pi^\top u>\beta]$ with $w_\pi=c_a-c_b$, $\beta=\tfrac12(\|c_a\|^2-\|c_b\|^2)$.
 The input thus selects one of two constant vectors: a switching feedback.
 
 \paragraph{Control-law reading.}
@@ -300,7 +301,7 @@ First-order Taylor in $\Delta u_i=V\varphi_i$: $m_i+g_i^\top V\varphi_i+R_i$, an
 Stacking the rows gives $J\in\R^{n\times p}$ and $\Delta m\approx J\delta$: the constraint $m\ge\gamma$ becomes, at first order, $J\delta\ge r$.
 The sensitivities are cheap: the network processes each sample independently, so $\partial m_i/\partial u_j=0$ for $i\ne j$ and the Jacobian of $(m_1,\dots,m_n)$ with respect to $(u_1,\dots,u_n)$ is block-diagonal;
 one backward pass of $\sum_i m_i$ returns every $g_i$ at once.
-In a ReLU network, with $D_k=\diag(\mathbb 1[a_k>0])$,
+In a ReLU network, with $D_k=\diag(\mathbbm{1}[a_k>0])$,
 \begin{gather*}
 g_i^\top=(e_{t_i}-e_{c_i})^\top W_LD_{L-1}W_{L-1}\cdots W_{\ell+1}D_\ell\qquad(\text{weight site, }u=a_\ell),\\
 g_i=e_{t_i}-e_{c_i}\qquad(\text{readout, }u=a_L=z),
@@ -334,7 +335,7 @@ $K$ is a Gram matrix (symmetric, positive semidefinite) with $\rank K\le\min(n,p
 Its meaning: $J_i\delta_j=K_{ij}$ for $\delta_j=J_j^\top$ (the steepest-ascent direction of margin $j$), so $K_{ij}>0$ ($<0$) says that what helps $j$ helps (hinders) $i$.
 It is the \emph{response Gramian}, the analogue of a controllability Gramian: it will turn out that small eigenvalues are weakly controllable modes (\cref{sec:control}).
 
-Three structures recur. \emph{Constant site:} $K=GG^\top$. \emph{Gate:} $\varphi_i^\top\varphi_j=\mathbb 1[\pi_i=\pi_j]$, so $K=(GG^\top)\odot\mathbb 1[\text{same branch}]$ is block-diagonal (the two branches decouple).
+Three structures recur. \emph{Constant site:} $K=GG^\top$. \emph{Gate:} $\varphi_i^\top\varphi_j=\mathbbm{1}[\pi_i=\pi_j]$, so $K=(GG^\top)\odot\mathbbm{1}[\text{same branch}]$ is block-diagonal (the two branches decouple).
 \emph{Readout weights, swap:} $g_i=e_{t_i}-e_{c_i}$ with $c_i$ the other class of the pair, so $g_i^\top g_j=2s_is_j$ with $s_i=+1$ for $a\to b$ and $-1$ for $b\to a$, and $K=2\diag(s)HH^\top\diag(s)$ where $H$ stacks the input features of the layer.
 
 \paragraph{Out-of-sample generalisation is kernel regression.}
@@ -566,7 +567,7 @@ $\rho$ is comparable only \emph{within} a family (weights vs.\ weights, activati
 
 Let $p_i$ be the prediction of the perturbed network.
 \begin{itemize}
-\item $\CR_q=\frac1{n_q}\sum_{i\in I_q}\mathbb 1[p_i=t_q]$ (for suppress, $\mathbb 1[p_i\ne s_q]$) is the \emph{confusion rate}: the fraction of samples of rule $q$ that reach the target; $\CRmin=\min_q\CR_q$ reports the worst rule (for a swap, $\CR_{ab}$ and $\CR_{ba}$).
+\item $\CR_q=\frac1{n_q}\sum_{i\in I_q}\mathbbm{1}[p_i=t_q]$ (for suppress, $\mathbbm{1}[p_i\ne s_q]$) is the \emph{confusion rate}: the fraction of samples of rule $q$ that reach the target; $\CRmin=\min_q\CR_q$ reports the worst rule (for a swap, $\CR_{ab}$ and $\CR_{ba}$).
 \item $\Dother=\max\{0,(\mathrm{Acc}_0-\mathrm{Acc})/\mathrm{Acc}_0\}$ is the \emph{collateral damage}: relative loss of accuracy on the classes \emph{not} involved in the behaviour, with $\mathrm{Acc}_0$ the WT accuracy on them.
 \item \emph{Feasible} cell: some dose reaches $\CRmin\ge0.90$ with $\Dother\le0.05$ (thresholds fixed a priori; \cref{sec:protocol}).
 \item $C=\min\{\rho:\CRmin\ge0.90,\ \Dother\le0.05\}$ on the SELECT set (below) is the \emph{cost}; $C=\infty$ if the cell is infeasible.
@@ -828,7 +829,7 @@ $\varepsilon_{\rm lin}$ & \ph & \ph & \ph & \ph & \ph & \ph\\
 For a direct comparison along the same network connection, an intervention on $h_\ell$ is paired with an update of its outgoing matrix $W_{\ell+1}$: these are respectively a state shift immediately before, and a parameter change in, the affine map that consumes $h_\ell$. By contrast, $W_\ell$ changes the upstream map that produces $h_\ell$. The full L1--L4 sweep is retained as a network-wide weight reference, but not every weight row is a same-connection counterpart of an activation row.
 \paragraph{Behaviours.} swap ($40$ pairs), push ($40$ pairs), suppress ($10$ classes); the success metric is defined consistently for all applicable methods. The two-branch gate is evaluated for swap and push. For a one-sided task $\mathrm{push}(a,b)$, the gate is instantiated at $h_3$ with \texttt{feat=gate}: a nearest-centroid probe built from the centroids of classes $a$ and $b$ defines
 \[
-\pi(x)=\mathbb{1}\!\left[\|h_3(x)-\mu_a\|_2<\|h_3(x)-\mu_b\|_2\right],
+\pi(x)=\mathbbm{1}\!\left[\|h_3(x)-\mu_a\|_2<\|h_3(x)-\mu_b\|_2\right],
 \qquad
 \varphi(x)=\begin{bmatrix}\pi(x)\\1-\pi(x)\end{bmatrix}.
 \]
@@ -1116,7 +1117,7 @@ w=(Z^\top Z+\Lambda)^{-1}Z^\top y,\qquad
 Z=[\tilde X,\mathbf 1],\qquad
 \Lambda=\lambda N\,\diag(1,\ldots,1,0),\quad \lambda=10^{-3},
 \]
-with class-$a$ prediction $\mathbb 1[[\tilde x,1]^\top w>0.5]$. The WT probe is trained on WT construction features and then evaluated on WT and perturbed TEST features (transfer); the refit probe is trained on perturbed construction features and evaluated on perturbed TEST features. The probe uses construction examples disjoint from those used to build the steering Jacobian, as specified in the data protocol.
+with class-$a$ prediction $\mathbbm{1}[[\tilde x,1]^\top w>0.5]$. The WT probe is trained on WT construction features and then evaluated on WT and perturbed TEST features (transfer); the refit probe is trained on perturbed construction features and evaluated on perturbed TEST features. The probe uses construction examples disjoint from those used to build the steering Jacobian, as specified in the data protocol.
 
 \section{Software and reproducibility}\label{app:artifacts}
 The source code and experiment implementation associated with this report are maintained in the GitHub repository \href{https://github.com/maessi2000/NumMod}{\texttt{maessi2000/NumMod}}.
