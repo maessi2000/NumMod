@@ -171,39 +171,52 @@ def _loo(fn, R, ranks, full_r, m_bonf):
 # ═════════════════════════════════════════════════════════════════════════════
 def _sanity_check_C_full(e2, lname, R, full_r, pairs):
     """A r=d_in, site=full, stesso solver, stesso SELECT, stesse EVAL_PAIRS di exp2 ⇒ C deve coincidere.
-    Best-effort: cerca in e2 una lista C di lunghezza len(pairs) associata a lname; salta se assente."""
+    Legge le celle per-pair di exp2.json e le allinea tramite l'identificatore della coppia."""
     C_ours = np.asarray(R[full_r]['C'], dtype=float)
-    candidates = [
-        ('results[lname][C]',    lambda e: e['results'][lname]['C']),
-        ('[lname][C]',           lambda e: e[lname]['C']),
-        ('per_layer[lname][C]',  lambda e: e['per_layer'][lname]['C']),
-        ('C[lname]',             lambda e: e['C'][lname]),
-        ('C_by_layer[lname]',    lambda e: e['C_by_layer'][lname]),
-    ]
-    for name, probe in candidates:
-        try:
-            node = probe(e2)
-        except (KeyError, TypeError):
-            continue
-        if isinstance(node, list) and len(node) == len(pairs):
-            C_e2 = np.asarray(node, dtype=float)
-            ok = np.isfinite(C_ours) & np.isfinite(C_e2)
-            if ok.sum() == 0:
-                print(f"  [sanity] C(r={full_r}) vs exp2: nessuna coppia finita per confronto")
-                return {"path": name, "max_abs_diff": None, "n_compared": 0,
-                        "note": "no finite pairs"}
-            diff = np.abs(C_ours - C_e2)
-            max_diff = float(np.max(diff[ok]))
-            rel = float(np.max(diff[ok] / np.maximum(np.abs(C_e2[ok]), 1e-12)))
-            print(f"  [sanity] C(r={full_r}) vs exp2 [{name}]: max|Δ|={max_diff:.3e}, "
-                  f"max|Δ|/C={rel:.3e} su {int(ok.sum())}/{len(pairs)} coppie")
-            return {"path": name, "max_abs_diff": max_diff, "max_rel_diff": rel,
-                    "n_compared": int(ok.sum()), "n_total": len(pairs)}
-    print(f"  [sanity] exp2.json non espone C per-pair per {lname}: saltato. "
-          f"Chiavi top-level: {list(e2.keys())}")
-    return {"path": None, "max_abs_diff": None, "n_compared": 0,
-            "note": "not available in exp2.json"}
+    cells = e2.get('cells')
+    if not isinstance(cells, list):
+        print(f"  [sanity] exp2.json has no per-pair 'cells' list: skipped")
+        return {"path": None, "max_abs_diff": None, "max_rel_diff": None,
+                "n_compared": 0, "n_total": len(pairs),
+                "note": "missing cells list"}
 
+    selected = [c for c in cells if c.get('layer') == lname and c.get('metric') == 'lm']
+    C_by_pair = {}
+    for cell in selected:
+        pair = tuple(int(v) for v in cell['pair'])
+        if pair in C_by_pair:
+            raise ValueError(f"Duplicate exp2 cell for pair {pair}, layer={lname}, metric=lm")
+        C_by_pair[pair] = float(cell['C'])
+
+    missing = [tuple(pair) for pair in pairs if tuple(pair) not in C_by_pair]
+    if missing:
+        print(f"  [sanity] exp2 cells missing {len(missing)} pair(s) for {lname}: {missing[:5]}")
+        return {"path": "cells[layer,metric=lm].C_by_pair", "max_abs_diff": None,
+                "max_rel_diff": None, "n_compared": 0, "n_total": len(pairs),
+                "note": f"missing pairs: {missing}"}
+
+    C_e2 = np.asarray([C_by_pair[tuple(pair)] for pair in pairs], dtype=float)
+    if C_ours.shape != C_e2.shape:
+        raise ValueError(f"E7/E2 cost-vector shapes differ: {C_ours.shape} vs {C_e2.shape}")
+    finite2, finite7 = np.isfinite(C_e2), np.isfinite(C_ours)
+    ok = finite2 & finite7
+    n_status_mismatch = int(np.sum(finite2 != finite7))
+    if ok.sum() == 0:
+        print(f"  [sanity] C(r={full_r}) vs exp2: no finite pairs to compare")
+        return {"path": "cells[layer,metric=lm].C_by_pair", "max_abs_diff": None,
+                "max_rel_diff": None, "n_compared": 0, "n_total": len(pairs),
+                "n_feasibility_mismatch": n_status_mismatch,
+                "note": "no finite pairs"}
+
+    diff = np.abs(C_ours - C_e2)
+    max_diff = float(np.max(diff[ok]))
+    rel = float(np.max(diff[ok] / np.maximum(np.abs(C_e2[ok]), 1e-12)))
+    print(f"  [sanity] C(r={full_r}) vs exp2 [cells, layer={lname}, metric=lm]: "
+          f"max|Δ|={max_diff:.3e}, max|Δ|/C={rel:.3e} on {int(ok.sum())}/{len(pairs)} pairs; "
+          f"feasibility mismatches={n_status_mismatch}")
+    return {"path": "cells[layer,metric=lm].C_by_pair", "max_abs_diff": max_diff,
+            "max_rel_diff": rel, "n_compared": int(ok.sum()), "n_total": len(pairs),
+            "n_feasibility_mismatch": n_status_mismatch}
 
 # ═════════════════════════════════════════════════════════════════════════════
 # main
