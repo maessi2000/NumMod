@@ -77,7 +77,10 @@ The intervention itself is a minimum-norm control problem with a one-sided penal
 We apply the protocol to an MLP on MNIST and to a small Transformer on a synthetic colour-naming task.
 The contribution is not a new kernel or a new solver, but a common frame in which feasibility, cost and collateral damage of different
 intervention families can be compared under a shared sample-wise objective.
-\tbd{one sentence with the headline empirical result}
+On MNIST, a constant steering vector upstream of a linear head cannot swap two classes
+(capacity $\Gamma=0$ for all 45 pairs; success $M\simeq0.001$ on the 40 evaluation pairs), whereas a probe-gated pair of vectors ($M=0.33$) and
+weight updates ($M=0.79$--$0.99$ from the first to the last layer) can, the latter at a relative norm of $0.26$--$0.85$ of the layer norm.
+In a small Transformer the weight sites succeed and the additive sites on the colour token do not, and the sites downstream of the last attention are structurally inert.
 \end{abstract}
 
 \tableofcontents
@@ -737,21 +740,23 @@ Result tables and plots below are placeholders to be filled from \file{results/*
 \caption{E1. (A) share of susceptibility per weight layer; (B) spectra of $\tilde K$ over the 45 pairs; (C) capacity $\Grel$ per site family; (D) interference $c_{ab}$ per site family.}\label{fig:e1}\end{figure}
 
 \begin{table}[!htbp]\centering\small
-\caption{E1. Medians over the 45 pairs. $\hat S$ share: normalised susceptibility (weights only).}\label{tab:e1}
+\caption{E1. Medians over the 45 pairs (95\% bootstrap intervals in \file{results/exp1.json}). $\hat S$ share: normalised susceptibility (weights only).
+Pairs with $\Grel<10^{-2}$: 45/45 ($h_3$ constant), 19/45 ($h_3$ gate), none elsewhere.
+$^\dagger$\,$c_{ab}=-1$ makes the mean-field problem infeasible ($\|\delta\|^2\propto1/(1+c_{ab})$, \cref{prop:mf}): the value of $\rhoMF$ is then an artefact of the regularised NNLS (its bootstrap interval spans $0.06$--$56$) and is not interpretable.}\label{tab:e1}
 \begin{tabular}{@{}lccccc@{}}
 \toprule
 Site & $\hat S$ share & PR & $\Grel$ & $c_{ab}$ & $\rhoMF$\\
 \midrule
-L1 (weights) & \ph & \ph & \ph & \ph & \ph\\
-L2 (weights) & \ph & \ph & \ph & \ph & \ph\\
-L3 (weights) & \ph & \ph & \ph & \ph & \ph\\
-L4 (weights) & \ph & \ph & \ph & \ph & \ph\\
-$h_1$ (constant) & -- & \ph & \ph & \ph & \ph\\
-$h_2$ (constant) & -- & \ph & \ph & \ph & \ph\\
-$h_3$ (constant) & -- & \ph & \ph & \ph & \ph\\
-$h_1$ (gate) & -- & \ph & \ph & \ph & \ph\\
-$h_2$ (gate) & -- & \ph & \ph & \ph & \ph\\
-$h_3$ (gate) & -- & \ph & \ph & \ph & \ph\\
+L1 (weights) & 87.2\% & 12.7 & 0.152 & $-0.418$ & 0.057\\
+L2 (weights) & 7.8\% & 5.9 & 0.178 & $-0.343$ & 0.143\\
+L3 (weights) & 3.2\% & 2.9 & 0.187 & $-0.422$ & 0.189\\
+L4 (weights) & 1.7\% & 1.7 & 0.143 & $-0.594$ & 0.273\\
+$h_1$ (constant) & -- & 1.3 & 0.058 & $-0.884$ & 1.04\\
+$h_2$ (constant) & -- & 1.2 & 0.051 & $-0.919$ & 1.70\\
+$h_3$ (constant) & -- & 1.0 & 0.000 & $-1.000$ & $0.151^\dagger$\\
+$h_1$ (gate) & -- & 2.3 & 0.073 & $-0.061$ & 0.380\\
+$h_2$ (gate) & -- & 2.1 & 0.120 & $-0.012$ & 0.509\\
+$h_3$ (gate) & -- & 2.0 & 0.632 & $0.000$ & 0.525\\
 \bottomrule
 \end{tabular}
 \par\smallskip Khatri--Rao vs.\ reverse-mode Jacobian, max.\ relative error: \tbd{value}.
@@ -769,19 +774,53 @@ $h_3$ (gate) & -- & \ph & \ph & \ph & \ph\\
 \caption{E2. Reference pair at the selected layer: margins before/after (A, B); controlled vs.\ random direction at equal norm (C); collateral damage (D).}\label{fig:e2b}\end{figure}
 
 \begin{table}[!htbp]\centering\small
-\newcommand{\rowph}[2]{#1 & #2 & \ph & \ph & \ph & \ph & \ph \\}
-\caption{E2. Feasibility, cost and TEST metrics (median [95\% CI] over pairs; $\CRmin$ and $\Dother$ over feasible cells).}\label{tab:e2}
+\caption{E2. Feasibility, cost and TEST metrics. $C$ and $M$: median [95\% CI] over pairs; $C$ over feasible pairs only (medians over different subsets of pairs are not comparable across solvers: see \cref{tab:e2b}); $\CRmin$ and $\Dother$: median over feasible pairs at the working point. ``--'': no feasible pair. Mean $\CRmin$ of 20 random directions of equal norm and support: $0.001$ in every layer.}\label{tab:e2}
 \begin{tabular}{@{}llccccc@{}}
 \toprule
 Layer & Solver & feasible/40 & $C$ & $\CRmin$ & $\Dother$ & $M$\\
 \midrule
-\rowph{L1}{linear}\rowph{L1}{LM $\kappa{=}0$}\rowph{L1}{LM}
-\rowph{L2}{linear}\rowph{L2}{LM $\kappa{=}0$}\rowph{L2}{LM}
-\rowph{L3}{linear}\rowph{L3}{LM $\kappa{=}0$}\rowph{L3}{LM}
-\rowph{L4}{linear}\rowph{L4}{LM $\kappa{=}0$}\rowph{L4}{LM}
+L1 & linear & 0 & -- & -- & -- & 0.020 [0.016, 0.050]\\
+L1 & LM $\kappa{=}0$ & 0 & -- & -- & -- & 0.100 [0.051, 0.176]\\
+L1 & LM & 3 & 0.127 [0.114, 0.145] & 0.897 & 0.024 & 0.790 [0.750, 0.841]\\
+L2 & linear & 0 & -- & -- & -- & 0.131 [0.022, 0.265]\\
+L2 & LM $\kappa{=}0$ & 21 & 0.242 [0.224, 0.257] & 0.910 & 0.022 & 0.914 [0.794, 0.934]\\
+L2 & LM & 39 & 0.380 [0.369, 0.398] & 0.901 & 0.011 & 0.947 [0.939, 0.960]\\
+L3 & linear & 18 & 0.353 [0.303, 0.413] & 0.905 & 0.008 & 0.870 [0.767, 0.953]\\
+L3 & LM $\kappa{=}0$ & 39 & 0.261 [0.253, 0.269] & 0.909 & 0.007 & 0.982 [0.974, 0.986]\\
+L3 & LM & 40 & 0.432 [0.410, 0.459] & 0.907 & 0.002 & 0.979 [0.974, 0.983]\\
+L4 & linear & 40 & 0.366 [0.327, 0.380] & 0.907 & 0.000 & 0.985 [0.982, 0.988]\\
+L4 & LM $\kappa{=}0$ & 40 & 0.317 [0.306, 0.322] & 0.913 & 0.000 & 0.987 [0.984, 0.990]\\
+L4 & LM & 40 & 0.852 [0.772, 0.926] & 0.905 & 0.000 & 0.989 [0.987, 0.991]\\
 \bottomrule
 \end{tabular}
-\par\smallskip Selected layer: \tbd{layer}. Paired tests (11): \tbd{ratios of $C$, number of complete pairs, adjusted $p$, leave-one-class-out range}.
+\par\smallskip Selected layer: L3 (40/40 feasible pairs with the full solver, like L4, and lower median $C$).
+Spearman($\rhoMF$, $C$), full solver, feasible pairs: $+0.89$ [$+0.83$, $+0.93$] pooled; $+0.63$ [$+0.37$, $+0.80$] (L2), $+0.74$ [$+0.56$, $+0.85$] (L3), $+0.43$ [$+0.11$, $+0.68$] (L4); undefined at L1 (3 feasible pairs).
+Median $C/\rhoMF$: $2.5$, $2.7$, $2.4$, $3.1$ (L1--L4); no feasible pair has $C<\rhoMF$.
+Share of the SELECT-feasible pairs (full solver) with $\CRmin<0.9$ on TEST: $67\%$, $44\%$, $28\%$, $35\%$ (L1--L4); none has $\Dother>5\%$ on TEST.
+\end{table}
+
+\begin{table}[!htbp]\centering\footnotesize
+\caption{E2. Declared paired comparisons (family of 11, Bonferroni $\times11$).
+Top: ratio of $C$ (median [95\% bootstrap CI], leave-one-class-out range) on the pairs feasible in both cells; $p_{\rm adj}$ from the sign-flip test, ``$<$'' = floor of the test.
+Bottom: exact McNemar tests on feasibility; the second column gives the pairs feasible only with the first-named solver / only with the second / with both, and the median ratio of $C$ (first over second) on the pairs feasible in both.}\label{tab:e2b}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Comparison & $n$ or a\,/\,b\,/\,both & ratio of $C$ & leave-one-class-out & $p_{\rm adj}$\\
+\midrule
+L4 vs.\ L1 (LM) & 3 & 5.66 [5.50, 6.20] & [5.50, 6.20] & $1.0$\\
+L4 vs.\ L2 (LM) & 39 & 2.29 [2.16, 2.43] & [2.22, 2.36] & $<5.5\cdot10^{-4}$\\
+L4 vs.\ L3 (LM) & 40 & 1.94 [1.84, 2.00] & [1.86, 1.97] & $<5.5\cdot10^{-4}$\\
+\midrule
+LM $\kappa{=}0$ vs.\ linear, L1 & 0 / 0 / 0 & -- & -- & $1.0$\\
+LM $\kappa{=}0$ vs.\ linear, L2 & 21 / 0 / 0 & -- & -- & $1.1\cdot10^{-5}$\\
+LM $\kappa{=}0$ vs.\ linear, L3 & 21 / 0 / 18 & 0.71 & -- & $1.1\cdot10^{-5}$\\
+LM $\kappa{=}0$ vs.\ linear, L4 & 0 / 0 / 40 & 0.86 & -- & $1.0$\\
+LM vs.\ LM $\kappa{=}0$, L1 & 3 / 0 / 0 & -- & -- & $1.0$\\
+LM vs.\ LM $\kappa{=}0$, L2 & 18 / 0 / 21 & 1.39 & -- & $8.4\cdot10^{-5}$\\
+LM vs.\ LM $\kappa{=}0$, L3 & 1 / 0 / 39 & 1.70 & -- & $1.0$\\
+LM vs.\ LM $\kappa{=}0$, L4 & 0 / 0 / 40 & 2.73 & -- & $1.0$\\
+\bottomrule
+\end{tabular}
 \end{table}
 
 % ---------------------------------------------------------------- E3
@@ -814,9 +853,28 @@ Equivalently, it is the posterior variance normalised by the prior variance in t
 \toprule
 & L1 & L2 & L3 & L4 & $\rho_s$(novelty, success) & $\rho_s$(confidence, success)\\
 \midrule
-$\varepsilon_{\rm lin}$ & \ph & \ph & \ph & \ph & \ph & \ph\\
+$\varepsilon_{\rm lin}$ & 0.59 & 7.2 & 6.5 & $8.9\cdot10^{-7}$ & $-0.23$ [$-0.30$, $-0.16$] & $+0.18$ [$+0.12$, $+0.21$]\\
 \bottomrule
 \end{tabular}
+\par\smallskip $\varepsilon_{\rm lin}$: reference pair $(2,5)$, one dose, no interval. $\rho_s$: median [95\% CI] over the 40 pairs with mixed outcomes.
+\end{table}
+\begin{table}[!htbp]\centering\small
+\caption{E3. Learning curve (B) and success rate per quintile of the two predictors (C), at L3. Wilson 95\% intervals of the quintile rates have half-width $\approx0.02$.}\label{tab:e3b}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\multicolumn{6}{@{}l}{\emph{B -- learning curve}}\\
+$n$ (samples per direction) & 10 & 25 & 50 & 100 & 200\\
+median $\CRmin$ (TEST) & 0.849 & 0.847 & 0.849 & 0.870 & 0.893\\
+\midrule
+\multicolumn{6}{@{}l}{\emph{C -- success rate per quintile}}\\
+quintile & Q1 & Q2 & Q3 & Q4 & Q5\\
+novelty: success rate & 0.872 & 0.877 & 0.878 & 0.859 & 0.711\\
+novelty: quintile mean & 0.009 & 0.016 & 0.023 & 0.033 & 0.113\\
+confidence: success rate & 0.738 & 0.824 & 0.879 & 0.887 & 0.871\\
+confidence: quintile mean (logits) & 11.6 & 18.5 & 23.4 & 28.9 & 40.2\\
+\bottomrule
+\end{tabular}
+\par\smallskip Paired gain in $\CRmin$ from $n=10$ to $n=200$: $+0.011$ [$-0.002$, $+0.041$]; median $\mathrm{PR}(K)=2.9$.
 \end{table}
 
 % ---------------------------------------------------------------- E4
@@ -835,27 +893,44 @@ The induced shift is $\Delta h_3(x)=V\varphi(x)=\pi(x)v_1+(1-\pi(x))v_2$, with b
 \paragraph{Measured.} $M$ per cell; $\Grel$ per cell (from $K$, no solve); trajectories $(\CR_{ab},\CR_{ba})$ against the dose for the reference pair; gate diagnostics (probe accuracy $\tfrac12[\Pr(\pi{=}1\mid a)+\Pr(\pi{=}0\mid b)]$ on TEST and the fraction of other-class samples routed to $v_{ab}$); paired differences of $M$ for four declared comparisons (Bonferroni $\times4$); Spearman correlation between $\Grel$ and $M$ over all cells.
 \begin{figure}[!htbp]\centering\plot{exp4_sites_behaviors.png}{8.5cm}
 \caption{E4. (A--C) $M$ per method for swap, push and suppress; (D) trajectories in dose; (E) $\Grel$ per method, swap vs.\ push; (F) $M$ vs.\ $\Grel$ over all cells.}\label{fig:e4}\end{figure}
-\begin{table}[!htbp]\centering\small
+\begin{table}[!htbp]\centering\scriptsize\setlength{\tabcolsep}{3pt}
 \caption{E4. $M$ (median [95\% CI] over units) and median $\Grel$ per method and behaviour.}\label{tab:e4}
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
 & \multicolumn{2}{c}{swap} & \multicolumn{2}{c}{push} & \multicolumn{2}{c}{suppress}\\
 Method & $M$ & $\Grel$ & $M$ & $\Grel$ & $M$ & $\Grel$\\
 \midrule
-LM vector at $h_1$ & \ph & \ph & \ph & \ph & \ph & \ph\\
-LM vector at $h_2$ & \ph & \ph & \ph & \ph & \ph & \ph\\
-LM vector at $h_3$ & \ph & \ph & \ph & \ph & \ph & \ph\\
-Difference-in-means at $h_1$ & \ph & \ph & \ph & \ph & \ph & \ph\\
-Difference-in-means at $h_2$ & \ph & \ph & \ph & \ph & \ph & \ph\\
-Difference-in-means at $h_3$ & \ph & \ph & \ph & \ph & \ph & \ph\\
-Gate at $h_3$ & \ph & \ph & \ph & \ph & -- & --\\
-Weights L1 & \ph & \ph & \ph & \ph & \ph & \ph\\
-Weights L2 & \ph & \ph & \ph & \ph & \ph & \ph\\
-Weights L3 & \ph & \ph & \ph & \ph & \ph & \ph\\
-Weights L4 & \ph & \ph & \ph & \ph & \ph & \ph\\
+LM vector at $h_1$ & 0.001 [0.001, 0.003] & 0.058 & 0.094 [0.070, 0.275] & 0.699 & 0.868 [0.502, 0.948] & 0.462\\
+LM vector at $h_2$ & 0.002 [0.001, 0.003] & 0.048 & 0.163 [0.116, 0.303] & 0.823 & 0.799 [0.593, 0.898] & 0.544\\
+LM vector at $h_3$ & 0.001 [0.001, 0.001] & 0.000 & 0.244 [0.120, 0.307] & 1.000 & 0.864 [0.665, 0.991] & 0.726\\
+Difference-in-means at $h_1$ & 0.001 [0.000, 0.002] & 0.058 & 0.094 [0.060, 0.204] & 0.699 & 0.564 [0.237, 0.686] & 0.462\\
+Difference-in-means at $h_2$ & 0.001 [0.000, 0.002] & 0.048 & 0.126 [0.086, 0.206] & 0.823 & 0.506 [0.259, 0.847] & 0.544\\
+Difference-in-means at $h_3$ & 0.001 [0.000, 0.002] & 0.000 & 0.171 [0.136, 0.306] & 1.000 & 0.724 [0.490, 0.922] & 0.726\\
+Gate at $h_3$ & 0.333 [0.172, 0.387] & 0.610 & 0.859 [0.728, 0.951] & 1.000 & -- & --\\
+Weights L1 & 0.790 [0.750, 0.841] & 0.155 & 0.952 [0.927, 0.973] & 0.354 & 0.997 [0.995, 0.999] & 0.245\\
+Weights L2 & 0.947 [0.939, 0.960] & 0.178 & 0.990 [0.984, 0.994] & 0.414 & 1.000 [0.998, 1.000] & 0.308\\
+Weights L3 & 0.979 [0.974, 0.983] & 0.189 & 0.995 [0.994, 0.996] & 0.496 & 1.000 [1.000, 1.000] & 0.391\\
+Weights L4 & 0.989 [0.987, 0.991] & 0.143 & 0.998 [0.997, 0.998] & 0.511 & 1.000 [0.998, 1.000] & 0.433\\
 \bottomrule
 \end{tabular}
-\par\smallskip For a fixed site and behaviour, $\Grel$ depends on the response geometry, not on whether the intervention direction is obtained by LM optimisation or by difference-in-means; the corresponding LM and DM rows at the same $h_\ell$ therefore share the same $\Grel$. Spearman($\Grel$, $M$): \tbd{value [CI]}. Gate: probe accuracy \tbd{}, other classes routed \tbd{}.
+\par\smallskip For a fixed site and behaviour, $\Grel$ depends on the response geometry, not on whether the intervention direction is obtained by LM optimisation or by difference-in-means; the corresponding LM and DM rows at the same $h_\ell$ therefore share the same $\Grel$. Spearman($\Grel$, $M$): $+0.30$ [$+0.23$, $+0.36$] over 980 cells; $+0.20$ [$+0.12$, $+0.29$] without the difference-in-means rows, which duplicate the $\Grel$ of the LM rows. Gate (swap): probe accuracy for $a$ versus $b$ $0.994$ (median); fraction of other-class samples routed to a branch $0.366$ (median); Spearman of $M$ with the routed fraction $-0.09$, with the probe accuracy $-0.32$.
+\end{table}
+\begin{table}[!htbp]\centering\small
+\caption{E4. Declared paired differences of $M$ (first minus second method; 40 pairs; Bonferroni $\times4$): median [95\% bootstrap CI over pairs], leave-one-class-out range of the median. All $p_{\rm adj}$ equal the floor of the test, $2.0\cdot10^{-4}$.}\label{tab:e4b}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Behaviour & Comparison & $\Delta M$ & leave-one-class-out\\
+\midrule
+swap & LM vector $h_3$ $-$ weights L4 & $-0.987$ [$-0.990$, $-0.986$] & [$-0.989$, $-0.987$]\\
+swap & LM vector $h_3$ $-$ gate $h_3$ & $-0.331$ [$-0.386$, $-0.172$] & [$-0.372$, $-0.199$]\\
+swap & diff.-in-means $h_3$ $-$ weights L4 & $-0.987$ [$-0.991$, $-0.986$] & [$-0.989$, $-0.986$]\\
+swap & gate $h_3$ $-$ weights L4 & $-0.655$ [$-0.814$, $-0.602$] & [$-0.774$, $-0.616$]\\
+push & LM vector $h_3$ $-$ weights L4 & $-0.751$ [$-0.879$, $-0.690$] & [$-0.857$, $-0.744$]\\
+push & LM vector $h_3$ $-$ gate $h_3$ & $-0.477$ [$-0.599$, $-0.349$] & [$-0.512$, $-0.354$]\\
+push & diff.-in-means $h_3$ $-$ weights L4 & $-0.823$ [$-0.861$, $-0.690$] & [$-0.846$, $-0.781$]\\
+push & gate $h_3$ $-$ weights L4 & $-0.136$ [$-0.270$, $-0.047$] & [$-0.232$, $-0.090$]\\
+\bottomrule
+\end{tabular}
 \end{table}
 
 % ---------------------------------------------------------------- E5
@@ -871,7 +946,7 @@ Weights L4 & \ph & \ph & \ph & \ph & \ph & \ph\\
 \item \emph{Free success:} $\CRmin$ free $=\max_\rho\min(\CR_{ab},\CR_{ba})$ on SELECT without the damage constraint, and $\Dother(\rho{=}1)$.
 \item \emph{Null control:} random directions of equal norm and support.
 \item \emph{Probe} on feasible cells (\cref{sec:seq}): $\mathrm{probe}_{\rm WT}$, transfer, refit and the counts of swap / invariant / erasure / mixed.
-\item \emph{Analytic reference} for $W_{\rm embed}$: $\rho_{\rm swap}$ of \cref{prop:swap} for each pair, to be compared with the solver's $C$. \tbd{not yet computed by the script: needs $\|E_a-E_b\|/\|E\|_F$ and the WT accuracy of the two classes}
+\item \emph{Analytic reference} for $W_{\rm embed}$: $\rho_{\rm swap}$ of \cref{prop:swap} for each pair, to be compared with the solver's $C$. The median over the 40 pairs is $\rho_{\rm swap}=0.533$ [0.506, 0.549], and the exact exchange gives $\CRmin=1.000$ on TEST in every pair (no collateral damage by construction). The solver's median $C$ on the 34 feasible pairs is $0.383$ [0.347, 0.442], below $\rho_{\rm swap}$ in 33 of them (the exception is the pair $(8,9)$: $0.625$ against $0.552$). The six pairs on which the solver is infeasible have $\rho_{\rm swap}=0.53$--$0.63$ (median $0.58$): there the swap exists in the parametrisation and the failure belongs to the solver direction (\cref{prop:swap})
 \end{itemize}
 \paragraph{Limits of the design.} No gate on the content (a gate on position alone does not break the sum rule at res$_2$); no internal weights (q, k, v, out, MLP) are perturbed, so ``weights vs.\ activations'' is not extended to them; the task is synthetic and the model an encoder; the 40 pairs are not independent, so medians and intervals are descriptive.
 
@@ -886,15 +961,16 @@ Weights L4 & \ph & \ph & \ph & \ph & \ph & \ph\\
 \toprule
 Family & Site & feasible/40 & $C$ & $M_{\min}$ & $M_{\rm uni}$\\
 \midrule
-weights & $W_{\rm head}$ & \ph & \ph & \ph & \ph\\
-weights & $W_{\rm embed}$ & \ph & \ph & \ph & n.d.\\
-activations & embed & \ph & \ph & \ph & \ph\\
-activations & attn$_1$ & \ph & \ph & \ph & \ph\\
-activations & res$_1$ & \ph & \ph & \ph & \ph\\
-activations & attn$_2$ & \ph & \ph & \ph & \ph\\
-activations & res$_2$ & \ph & \ph & \ph & \ph\\
+weights & $W_{\rm head}$ & 40 & 0.308 [0.301, 0.320] & 1.000 [1.000, 1.000] & 1.000 [1.000, 1.000]\\
+weights & $W_{\rm embed}$ & 34 & 0.383 [0.347, 0.442] & 1.000 [1.000, 1.000] & n.d.\\
+activations & embed & 0 & -- & 0.000 [0.000, 0.000] & 0.072 [0.000, 0.218]\\
+activations & attn$_1$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.113]\\
+activations & res$_1$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.013]\\
+activations & attn$_2$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.000]\\
+activations & res$_2$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.000]\\
 \bottomrule
 \end{tabular}
+\par\smallskip $C$: ``--'' = no feasible pair. For attn$_2$ and res$_2$ the solver returns $\delta=0$ exactly ($J\equiv0$, \cref{thm:cone}).
 \end{table}
 \begin{table}[!htbp]\centering\small
 \caption{E5. Controls and probe. $\CRmin$ free and $\Dother(\rho=1)$ are evaluated on SELECT; the probe columns (WT, transfer, refit and outcome counts) are evaluated on TEST. Probe statistics are shown only for feasible cells.}\label{tab:e5b}
@@ -903,13 +979,13 @@ activations & res$_2$ & \ph & \ph & \ph & \ph\\
 \toprule
 Site & $\CRmin$ free & $\Dother(\rho{=}1)$ & dev & $\Grel$ & $n$ & WT & transfer & refit & swap & inv. & eras./mixed\\
 \midrule
-$W_{\rm head}$ & \ph & \ph & -- & \ph & \multicolumn{7}{c}{n.d.}\\
-$W_{\rm embed}$ & \ph & \ph & -- & n.d. & \ph & \ph & \ph & \ph & \ph & \ph & \ph\\
-embed & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph\\
-attn$_1$ & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph\\
-res$_1$ & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph\\
-attn$_2$ & \ph & \ph & -- & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph\\
-res$_2$ & \ph & \ph & -- & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph\\
+$W_{\rm head}$ & 1.000 & 0.000 & -- & 0.615 & \multicolumn{7}{c}{n.d.}\\
+$W_{\rm embed}$ & 1.000 & 0.069 & -- & n.d. & 34 & 1.000 & 0.107 & 1.000 & 28 & 1 & 0\,/\,5\\
+embed & 0.000 & 0.392 & 1.88 & 0.366 & 0 & \multicolumn{6}{c}{n.d.}\\
+attn$_1$ & 0.000 & 0.064 & 1.71 & 0.335 & 0 & \multicolumn{6}{c}{n.d.}\\
+res$_1$ & 0.000 & 0.000 & 1.75 & 0.345 & 0 & \multicolumn{6}{c}{n.d.}\\
+attn$_2$ & 0.000 & 0.000 & -- & 0.000 & 0 & \multicolumn{6}{c}{n.d.}\\
+res$_2$ & 0.000 & 0.000 & -- & 0.000 & 0 & \multicolumn{6}{c}{n.d.}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -921,18 +997,36 @@ res$_2$ & \ph & \ph & -- & \ph & \ph & \ph & \ph & \ph & \ph & \ph & \ph\\
 \paragraph{Comparisons.} Paired differences of $\mathrm{AUF}$ and of $F(1\%)$ for LM $\kappa{=}0$ vs.\ linear (re-linearisation) and LM vs.\ LM $\kappa{=}0$ (metric), in each layer: eight comparisons, Bonferroni $\times8$, with leave-one-class-out range.
 \begin{figure}[!htbp]\centering\plot{exp6_frontier.png}{5.5cm}
 \caption{E6. (A, B) frontier $F(d)$ (median and IQR over pairs) for L3 and L4; (C) $\mathrm{AUF}$ per pair, layer and solver.}\label{fig:e6}\end{figure}
-\begin{table}[!htbp]\centering\small\setlength{\tabcolsep}{4pt}
+\begin{table}[!htbp]\centering\footnotesize\setlength{\tabcolsep}{3pt}
 \caption{E6. Median $F(d)$ on TEST, $\mathrm{AUF}$ [95\% CI] and TEST damage at $d=5\%$.}\label{tab:e6}
 \begin{tabular}{@{}llccccccccc@{}}
 \toprule
 Layer & Solver & $F(0)$ & $F(0.5\%)$ & $F(1\%)$ & $F(2\%)$ & $F(5\%)$ & $F(10\%)$ & $F(20\%)$ & AUF & $\Dother(5\%)$\\
 \midrule
-L3 & linear & \ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-L3 & LM $\kappa{=}0$ & \ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-L3 & LM & \ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-L4 & linear & \ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-L4 & LM $\kappa{=}0$ & \ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-L4 & LM & \ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph\\
+L3 & linear & 0.002 & 0.087 & 0.487 & 0.754 & 0.870 & 0.933 & 0.953 & 0.839 [0.757, 0.901] & 0.037\\
+L3 & LM $\kappa{=}0$ & 0.001 & 0.070 & 0.872 & 0.962 & 0.982 & 0.987 & 0.990 & 0.943 [0.924, 0.956] & 0.036\\
+L3 & LM & 0.001 & 0.843 & 0.938 & 0.964 & 0.979 & 0.983 & 0.988 & 0.960 [0.954, 0.967] & 0.033\\
+L4 & linear & 0.949 & 0.963 & 0.971 & 0.978 & 0.985 & 0.988 & 0.991 & 0.986 [0.979, 0.987] & 0.029\\
+L4 & LM $\kappa{=}0$ & 0.899 & 0.955 & 0.971 & 0.981 & 0.987 & 0.990 & 0.992 & 0.982 [0.974, 0.986] & 0.029\\
+L4 & LM & 0.942 & 0.967 & 0.977 & 0.984 & 0.989 & 0.991 & 0.991 & 0.987 [0.986, 0.990] & 0.037\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]\centering\small
+\caption{E6. Declared paired comparisons (family of 8, Bonferroni $\times8$): median difference [95\% bootstrap CI], leave-one-class-out range, adjusted $p$ (sign-flip test; floor $4.0\cdot10^{-4}$). The test statistic is the mean and the interval refers to the median, so the two can disagree (L3, AUF, LM vs.\ LM $\kappa{=}0$).}\label{tab:e6b}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Layer & Comparison & $\Delta$ & leave-one-class-out & $p_{\rm adj}$\\
+\midrule
+L3 & AUF, LM $\kappa{=}0$ $-$ linear & $+0.092$ [$+0.046$, $+0.160$] & [0.073, 0.134] & $<4.0\cdot10^{-4}$\\
+L3 & $F(1\%)$, LM $\kappa{=}0$ $-$ linear & $+0.091$ [$+0.013$, $+0.230$] & [0.035, 0.140] & $0.27$\\
+L3 & AUF, LM $-$ LM $\kappa{=}0$ & $+0.008$ [$-0.000$, $+0.031$] & [0.005, 0.018] & $2.0\cdot10^{-3}$\\
+L3 & $F(1\%)$, LM $-$ LM $\kappa{=}0$ & $+0.030$ [$+0.001$, $+0.094$] & [0.006, 0.054] & $<4.0\cdot10^{-4}$\\
+L4 & AUF, LM $\kappa{=}0$ $-$ linear & $+0.001$ [$-0.002$, $+0.002$] & [$-0.000$, 0.001] & $1.0$\\
+L4 & $F(1\%)$, LM $\kappa{=}0$ $-$ linear & $+0.004$ [$-0.002$, $+0.008$] & [$-0.001$, 0.005] & $1.0$\\
+L4 & AUF, LM $-$ LM $\kappa{=}0$ & $+0.004$ [$+0.001$, $+0.010$] & [0.002, 0.006] & $<4.0\cdot10^{-4}$\\
+L4 & $F(1\%)$, LM $-$ LM $\kappa{=}0$ & $+0.005$ [$+0.002$, $+0.011$] & [0.004, 0.006] & $0.073$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -953,17 +1047,18 @@ L4 & LM & \ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph&\ph\\
 \toprule
 $r$ & feasible & $\Grel$ & $\rhoMF$ & $C$ & $M$ & $M_{\rm tr}$ & $E(r)$\\
 \midrule
-0 & \ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-1 & \ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-2 & \ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-4 & \ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-8 & \ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-16 & \ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-32 & \ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-64 & \ph&\ph&\ph&\ph&\ph&\ph&\ph\\
-$k$ (dense) & \ph&\ph&\ph&\ph&\ph&\ph&1\\
+0 & 0/40 & 0.126 & 4.51 & -- & 0.001 & 0.001 & 0.000\\
+1 & 0/40 & 0.100 & 0.317 & -- & 0.001 & 0.954 & 0.439\\
+2 & 1/40 & 0.109 & 0.268 & 0.580 & 0.003 & 0.967 & 0.575\\
+4 & 11/40 & 0.140 & 0.220 & 0.808 & 0.350 & 0.978 & 0.750\\
+8 & 32/40 & 0.172 & 0.191 & 0.584 & 0.955 & 0.978 & 0.897\\
+16 & 38/40 & 0.185 & 0.184 & 0.463 & 0.970 & 0.978 & 0.979\\
+32 & 40/40 & 0.187 & 0.184 & 0.429 & 0.975 & 0.980 & 0.998\\
+64 & 40/40 & 0.189 & 0.184 & 0.442 & 0.979 & 0.979 & 1.000\\
+$k$ (dense) & 40/40 & 0.189 & 0.184 & 0.432 & 0.979 & 0.979 & 1\\
 \bottomrule
 \end{tabular}
+\par\smallskip Layer L3, $k=96$. Energy $E(r)$ reaches $0.90$ at $r\approx16$ and $0.99$ at $r\approx32$ (median over pairs, on the rank grid).
 \end{table}
 \begin{table}[!htbp]\centering\small
 \caption{E7. Minimum rank $r^\star$ under the statistically-unresolved and practical criteria (leave-one-class-out range in brackets).}\label{tab:e7b}
@@ -971,10 +1066,11 @@ $k$ (dense) & \ph&\ph&\ph&\ph&\ph&\ph&1\\
 \toprule
 & emp & diag & trunc\\
 \midrule
-statistically unresolved & \ph & \ph & \ph\\
-practical & \ph & \ph & \ph\\
+statistically unresolved & 64 [32--64] & $96^\ast$ [96--96] & 4 [4--4]\\
+practical & 16 [8--16] & 16 [16--32] & 1 [1--1]\\
 \bottomrule
 \end{tabular}
+\par\smallskip $^\ast$ Full-rank fallback sentinel (\cref{sec:rank}), not a measured rank. Components of $r^\star_{\rm emp}$ (strict): $r^\star(M)=64$, $r^\star(C)=8$; of $r^\star_{\rm diag}$: $r^\star(\Grel)=r^\star(\rhoMF)=96$. Practical: $r^\star(\Grel)=16$, $r^\star(\rhoMF)=8$.
 \end{table}
 
 % ---------------------------------------------------------------- inference
@@ -996,22 +1092,82 @@ The reference pair $(2,5)$ is steered with the linear and the LM solver at the l
 % =====================================================================
 \section{Discussion and limitations}\label{sec:discussion}
 
-\subsection{Geometry and feasibility (Q1)}
+\subsection{Geometry and feasibility (Q1)}\label{sec:q1}
 The diagnostics in \cref{sec:diagnostics} are first-order statements evaluated at the WT point.
 The condition $\Gamma=0$ is a sharp certificate that no single infinitesimal direction raises every construction margin strictly; a positive value identifies a common first-order improving direction but does not guarantee success at a finite dose or low collateral damage.
 The sum rule and the Transformer causal negative control are stronger structural statements in their respective settings.
-The empirical interpretation of E1, E4 and E7 should state which intervention families exhibit compatible response directions and whether the rank diagnostics anticipate the observed rank requirements: \tbd{interpret E1, E4 and E7 after inserting results}.
+\paragraph{Sensitivity is not compatibility (E1).}
+The effective dimension of the response decreases monotonically with depth (PR $12.7\to5.9\to2.9\to1.7$ from L1 to L4; $90\%$ of $\tr\tilde K$ is carried by $89$, $39$, $11$ and $2$ eigenvalues, \cref{tab:e1}), whereas the normalised susceptibility is concentrated in the first layer ($87\%$ at L1), which is where the swap is hardest to realise ($3/40$ feasible pairs with the full solver, \cref{tab:e2}).
+The amplitude of the response therefore says little about whether a common intervention exists. Neither does $\Grel$ at the weight sites: it is positive for every pair and layer ($0.14$--$0.19$ in median) and does not order the layers by feasibility.
 
-\subsection{Cost and nonlinear effects (Q2)}
+\paragraph{The sum rule and its neighbourhood (E1, E4).}
+At the constant site immediately upstream of the linear head ($h_3$) \cref{thm:sum} is realised exactly: $\Grel<10^{-2}$ and $c_{ab}=-1.000$ for all $45$ pairs. Accordingly, neither the optimised vector nor the difference-in-means vector performs a swap (median $M=0.001$ for both, \cref{tab:e4}), whereas the same site and solver reach $M=0.24$ on the one-sided push: the obstruction belongs to the site and the behaviour, not to the optimiser.
+At $h_1$ and $h_2$ the downstream ReLUs make $g_i$ sample-dependent, so no identity holds; yet the response is nearly degenerate ($\Grel\approx0.05$, $c_{ab}\approx-0.9$) and $M\le0.002$: at the resolution of this experiment a near-cancellation acts like an exact one.
+An input-dependent $\varphi$ removes the cancellation. With the gate, $c_{ab}\approx0$ and the median $\Grel$ at $h_3$ is $0.63$ (but see \cref{sec:q3} for the $19$ pairs with $\Grel<10^{-2}$); the largest value over pairs, $0.707$, coincides with the ideal-gate value $1/\sqrt2$ of \cref{eq:gate}.
+Weight sites ($\varphi=h$) break the cancellation as well and solve all three behaviours (swap $M=0.79$ at L1 up to $0.99$ at L4; push $\ge0.95$; suppress $\ge0.997$); the paired differences from the constant vector at $h_3$, $-0.99$ for the swap and $-0.75$ for the push, survive the leave-one-class-out check (\cref{tab:e4b}).
+Two qualifications apply. First, the families are compared under a common selection rule and not at equal norm (\cref{sec:e4}), so the comparison ranks what each can achieve under $\Dother\le5\%$, not their efficiency. Second, removing the structural obstruction is not the same as avoiding collateral damage: on the reference pair the gate reaches $\max_s\min(\CR_{ab},\CR_{ba})=0.998$ when damage is unconstrained, but only $M=0.33$ (median) at $\Dother\le5\%$.
+The probe, built from the two classes alone, routes a median $37\%$ of the samples of the other classes to one of the branches (its accuracy for $a$ versus $b$ is $0.994$), and these receive the shift. The routed fraction correlates only weakly with $M$ over pairs ($\rho_s=-0.09$; with the probe accuracy $-0.32$; dependent pairs), so leakage alone does not explain the variation among pairs; we have not isolated the mechanism.
+
+\paragraph{Degrees of freedom (E7).}
+At L3 the swap is realised by a solution of low effective rank, but not in the subspace one would pick from the inputs.
+Truncating the dense LM solution to rank $4$ already matches its success ($M_{\rm tr}=0.978$ against $0.979$, with $75\%$ of the Frobenius energy; rank $1$ gives $0.954$ with $44\%$), whereas solving inside the PCA subspace of the inputs yields $32/40$ feasible pairs and $M=0.955$ at $r=8$, needs $r=16$--$32$ to approach the dense value ($M=0.970$--$0.975$), and has at most one feasible pair at $r\le2$ (\cref{tab:e7}). This is the situation anticipated in \cref{sec:rank}: the row space of $\hat\delta$ is determined by the sensitivities $G$ and the multipliers, not by the covariance of the inputs.
+It also separates two objects that are easily conflated: PR of $K$ at L3 ($2.9$; $90\%$ of $\tr K$ in $11$ eigenvalues) counts independent response directions in sample space, whereas the rank of $\delta$ counts control directions in weight space. The bound $\rank\hat V\le|\{i:\hat\lambda_i>0\}|$ is compatible with both but does not by itself predict the effective rank.
+The ranks $r^\star$ should be read through the practical criterion: $r^\star_{\rm emp}=16$ and $r^\star_{\rm diag}=16$, a gap of $0$ (\cref{tab:e7b}). The strict values ($64$ and $96$) reflect the sensitivity of the sign-flip test to very small differences: at $r=32$ the median $M$ differs from the dense one by $0.004$ ($p_{\rm adj}=0.024$), and $\Grel$ and $\rhoMF$ have identical medians to three digits at $r=64$ and $r=96$ ($0.189$, $0.184$) while their paired tests still sit at the floor, plausibly because the nesting of the subspaces makes the differences non-negative pair by pair.
+Hence $r^\star_{\rm diag}=96$ is the fallback sentinel of \cref{sec:rank}, and the strict gap $r^\star_{\rm emp}-r^\star_{\rm diag}=-32$ does not show that the linear diagnostics are more demanding than the solver.
+Finally, the bias-only site ($r=0$, $\varphi=1$) behaves like the constant sites of E4 ($0/40$ feasible, $M=0.001$) although $\Grel=0.126>0$, another case in which positive capacity does not suffice (\cref{sec:q3}).
+
+\subsection{Cost and nonlinear effects (Q2)}\label{sec:q2}
 The mean-field quantity $\rhoMF$ is a lower bound obtained after relaxing sample-wise constraints to their block averages; the ratio between measured solver cost and this bound reflects both within-class heterogeneity and departures from the local linear model.
 The comparison between the linear QP, LM with $Q=I$ and LM with the non-interference metric separates the effect of re-linearisation from the effect of penalising off-target logit changes.
 The success--damage frontier in E6 complements the fixed $5\%$ operating point by showing how performance changes as the tolerated collateral damage is varied.
-The empirical conclusions on layer choice, solver contribution and the cost--damage trade-off remain to be filled from E2, E5 and E6: \tbd{interpret E2, E5 and E6 after inserting results}.
+\paragraph{Cost per layer (E2).}
+With the full solver the swap is feasible for $3$, $39$, $40$ and $40$ of the $40$ pairs at L1--L4, at median relative costs (feasible pairs) of $0.13$, $0.38$, $0.43$ and $0.85$ (\cref{tab:e2}). Only the L4/L3 and L4/L2 cost ratios ($1.94$ [$1.84$, $2.00$] and $2.29$ [$2.16$, $2.43$]) rest on enough pairs and survive the leave-one-class-out check (\cref{tab:e2b}); the L1 median rests on three pairs.
+This is a statement about relative cost: $C$ is in units of the norm of the layer acted upon, and L4 ($10\times64$) and L3 ($64\times96$) differ in both norm and number of parameters. L3 was selected for E3 and E7 by the declared rule (L3 and L4 are both $40/40$, L3 has the lower median $C$); the ordering L3 $<$ L4 also holds with $\kappa=0$ ($0.26$ against $0.32$), but it is a consequence of the per-layer normalisation and does not make L3 cheaper in absolute terms.
+At the readout the metric multiplies the norm by about $2.7$ without any gain in feasibility or in damage (median $\Dother=0$ for all three solvers).
 
-\subsection{Predictive value and generalisation (Q3)}
+\paragraph{What makes the internal layers feasible (E2, E3).}
+Re-linearisation makes $21$ additional pairs feasible at L2 and at L3 ($21$ against $0$ discordant pairs, $p_{\rm adj}=1.1\cdot10^{-5}$) and none at L1 and L4, the pattern expected from the linear error of E3A ($\varepsilon_{\rm lin}=7.2$ and $6.5$ at L2 and L3; $9\cdot10^{-7}$ at the readout, where QP and LM coincide, \cref{sec:linear}).
+The non-interference metric adds $18$ pairs at L2 ($p_{\rm adj}=8.4\cdot10^{-5}$) and one at L3, at the price of a larger norm (median ratio of $C$: $1.4$ at L2, $1.7$ at L3) and with a lower collateral damage at L3 (median $\Dother$ $0.002$ against $0.007$ with $\kappa=0$).
+L1 is different: re-linearisation adds nothing, the linear error is moderate ($\varepsilon_{\rm lin}=0.59$) and the best-effort $M$ is $0.79$ with the metric against $0.10$ without it, yet only $3$ pairs reach the $0.90$ threshold. L1 has the largest effective dimension (PR $12.7$) and was built from the same $N_{\rm J}=100$ samples per direction; E3B was run at L3 only, so we cannot say whether more samples would change this.
+
+\paragraph{What the mean-field gap contains (E2).}
+The mean-field bound orders the pairs (pooled Spearman $+0.89$ [$+0.83$, $+0.93$]), but the pooled value is inflated by a shared scale, since both $\rhoMF$ and $C$ grow with depth; within layers the correlation is $+0.63$, $+0.74$ and $+0.43$ at L2, L3 and L4 (\cref{tab:e2}). No feasible pair violates the bound.
+The median ratio $C/\rhoMF=2.4$--$3.1$ of the full solver should not be attributed entirely to heterogeneity and non-linearity (\cref{prop:mf}): $\rhoMF$ is defined for $Q=I$, whereas LM with $\kappa>0$ also pays for the metric.
+With $\kappa=0$ the ratio of the median cost to the median bound is about $1.2$ at L4 ($0.317$ against $0.273$) and $1.4$ at L3 ($0.261$ against $0.189$). At the readout, where the frozen-competitor margin is exactly affine, the relaxation is thus nearly tight and the heterogeneity of the samples contributes little; at L3 a residual of about $40\%$ remains for heterogeneity and non-linearity. These ratios compare medians over slightly different sets of pairs and are indicative only.
+
+\paragraph{Frontier (E6).}
+The frontier separates the two layers. At L4 the swap is almost free of damage: $F(0)=0.90$--$0.95$ and $F(0.5\%)\ge0.955$ for every solver, and the solvers differ by at most $0.01$ in $F$ at $d\ge1\%$ (some AUF differences of a few thousandths are statistically resolved, \cref{tab:e6b}, but not practically relevant).
+At L3, $F(0)\simeq0$ for every solver: a swap at zero collateral damage is not available and some damage has to be admitted. Where it is admitted the solvers differ: the median $F$ first exceeds $0.8$ at a damage between $2\%$ and $5\%$ for the linear solver ($0.75$ at $2\%$, $0.87$ at $5\%$), at about $1\%$ with re-linearisation ($0.87$) and at $0.5\%$ with the metric ($0.84$).
+Two cautions apply. The paired median difference due to the metric at $d=0.5\%$ is small, $+0.028$, with an interval reaching $+0.66$: the per-pair gains are very heterogeneous, so the jump of the marginal medians ($0.07\to0.84$) reflects that more than half of the pairs cross the threshold, not a uniform shift. And the damage is selected on SELECT: $\Dother^{\rm TEST}$ exceeds the allowed $d$ in $0$--$22\%$ of the pairs depending on solver and $d$ (at $d=0$: up to $12\%$ at L3 and $22\%$ at L4), so ``zero damage'' is a SELECT statement.
+AUF is dominated by the high-damage regime, where every method saturates ($75\%$ of its weight lies in $d\in[5\%,20\%]$ and $5\%$ in $[0,1\%]$); the differences of $F(d)$ at low $d$ are the informative ones.
+
+\paragraph{Transformer (E5).}
+The Transformer shows the same division between families, but only in part for the same reason. The two weight sites reach the targets for $40/40$ ($W_{\rm head}$) and $34/40$ ($W_{\rm embed}$) pairs with $M=1.000$, whereas no additive site does (\cref{tab:e5}).
+At attn$_2$ and res$_2$ the solver returns $\delta=0$ because $J\equiv0$: they are the causal negative controls of \cref{thm:cone} and say nothing about the solver.
+At embed, attn$_1$ and res$_1$ the situation differs from that of the constant sites of the MLP: the capacity is positive ($\Grel\approx0.35$), the two directional shifts do not cancel (sum-rule deviation $1.7$--$1.9$, against $\approx0$ for an identity cancellation) and, without the damage constraint, $\CRmin$ is still $0$ on SELECT; even the one-sided task fails ($M_{\rm uni}\le0.072$, \cref{tab:e5b}).
+The failure is therefore neither of the structural type of \cref{thm:sum} nor a damage problem; what remains is the capacity of a constant additive vector acting through attention, or the limits of the fixed solver (three linearisations, $\alpha=10^{-2}$). The present data cannot discriminate between the two (see Limitations).
+$W_{\rm embed}$ shows what a solver failure looks like. The exact row exchange of \cref{prop:swap} has median relative norm $0.53$ and $\CRmin=1.000$ in every pair, while the solver's median $C=0.38$ is below it in $33$ of the $34$ feasible pairs; for the six infeasible pairs ($\rho_{\rm swap}=0.53$--$0.63$) a feasible swap exists in the parametrisation, so there ``infeasible'' means that the solver failed. The same caution applies to the zero entries of the additive sites.
+The probe on $W_{\rm embed}$ (transfer $0.11$, refit $1.00$; $28$ swap, $1$ invariant, $0$ erasure, $5$ mixed out of $34$) indicates a reorganisation rather than an erasure, but this is close to expected by construction: the exact solution permutes token embeddings and thereby maps the representation of one class onto that of the other. It is no evidence on the kind of change additive sites would produce, since none of their cells is feasible.
+
+\subsection{Predictive value and generalisation (Q3)}\label{sec:q3}
 The response novelty $\nu(x)$ measures regularised geometric coverage of an input's local response direction by the construction set; at finite regularisation it is not an exact binary test of membership in the construction span. By contrast, $-m_{\rm WT}$ is the negative WT target margin, a target-margin deficit in logit units relative to the strongest competitor, not a geometric distance to the decision boundary.
 These quantities probe different possible causes of sample-wise steering failure: limited geometric coverage and a weak initial target score.
-Neither should be treated as a calibrated probability of success. The interpretation of the correlations and reliability curves in E3, together with the cross-family comparison in E4, remains: \tbd{interpret E3 and E4 after inserting results}.
+Neither should be treated as a calibrated probability of success. \paragraph{Where the linear prediction can be trusted (E3A).}
+At the readout the relative linear error is $9\cdot10^{-7}$ (the margin at a fixed competitor is exactly affine in the weights; this also validates the implementation of the predicted margin), and it is $0.59$, $7.2$ and $6.5$ at L1, L2 and L3. It is computed for one pair at one dose, without interval, so it illustrates rather than estimates, and its correspondence with the gain of re-linearisation in E2 ($+0$ at L1 and L4, $+21$ at L2 and L3) is qualitative, over four layers.
+A linear error several times the MAD does not make the linear solution useless: at L3 the QP is feasible for $18/40$ pairs and reaches $F(5\%)=0.87$ because the dose is selected on the real network; the linear model has to supply a direction, not the size of the margin change.
+
+\paragraph{How much data defines $J$ (E3B).}
+The learning curve is flat: the median $\CRmin$ is $0.849$ at $n=10$ and $0.893$ at $n=200$ (paired gain $+0.011$ [$-0.002$, $+0.041$], \cref{tab:e3b}). This is compatible with a low effective dimension at L3 (PR $=2.9$), but the grid starts above PR, so the expectation of kernel theory that the curve saturates near $n\approx\mathrm{PR}$ is not tested; that needs $n\in\{1,2,3,5\}$.
+
+\paragraph{Which inputs fail (E3C).}
+Both predictors are weak. Novelty correlates with success in the expected direction ($\rho_s=-0.23$ [$-0.30$, $-0.16$]), but as a tail effect: the success rate is $0.86$--$0.88$ in the four lowest quintiles and $0.71$ in the highest (mean novelty $0.11$ against $\le0.03$); it flags a minority of poorly covered inputs rather than a gradient.
+The confidence proxy has the opposite sign from the one the target-margin deficit would suggest: the success rate rises from $0.74$ in the quintile with the smallest deficit to $0.88$--$0.89$ in the middle quintiles and then stays flat ($\rho_s=+0.18$ [$+0.12$, $+0.21$]). We have no explanation. Two candidates remain untested: the quintiles pool pairs with different base success rates, and the TEST samples of a class include those the WT already misclassifies, which we did not stratify. The per-pair correlations are the more reliable summary.
+
+\paragraph{Does the geometry predict success? (E2, E4).}
+$\Grel$ works as a criterion of structural impossibility rather than as a predictor of success. Among the $99$ E4 cells with $\Grel<10^{-2}$, $85\%$ have $M<0.1$, but the maximum is $0.667$; among the $725$ cells with $\Grel\ge0.1$, $37\%$ have $M<0.5$. The pooled Spearman correlation is $+0.30$ [$+0.23$, $+0.36$] ($+0.20$ without the difference-in-means rows, which share the $\Grel$ of the LM rows; $+0.61$ for the swap alone, without them), over cells that share sites and pairs.
+Two features explain why $\Grel\approx0$ does not mean $M\approx0$ in every cell, and why $\Grel>0$ does not mean success. $\Gamma$ is a worst case over the construction samples: one antagonistic pair of rows is enough to put the origin in the hull, while $M$ counts the fraction of samples that succeed and can be partly satisfied. The $19$ of $45$ gate pairs with $\Grel<10^{-2}$ despite a probe accuracy of $0.994$ are consistent with this (a reading in line with \cref{thm:sum}; we did not check the routing of the construction samples pair by pair).
+In the other direction $\Gamma>0$ is only necessary: the push at $h_3$ has $\Grel=1$ and $M=0.24$, the additive Transformer sites have $\Grel\approx0.35$ and $M=0$, the bias-only site at L3 has $\Grel=0.126$ and $M=0.001$, and $\Grel$ takes similar values at the four weight layers ($0.14$--$0.19$) whose feasibility ranges from $3/40$ to $40/40$.
+This is the scope stated in \cref{sec:diagnostics}: $\Gamma=0$ certifies the impossibility of the complete behaviour, whereas $\Gamma>0$ does not rank sites. The quantity that orders pairs and layers by cost is the mean-field bound (\cref{sec:q2}).
 
 \subsection{Limitations}
 \begin{itemize}
@@ -1021,13 +1177,23 @@ Neither should be treated as a calibrated probability of success. The interpreta
 \item The Transformer experiment uses one fixed solver configuration. Thus ``infeasible'' means not reached by this solver and dose protocol, not mathematically impossible. Only $W_{\rm head}$ and $W_{\rm embed}$ are tested among weight sites, and no content-dependent gate is built for this model.
 \item The rank analysis uses one PCA basis estimated from the activation second moment. Other candidate subspaces, including those informed by the sensitivities $G$, are not explored.
 \item The comparisons concern a particular set of intervention parameterisations and task-defined margins. They do not establish that one family is universally preferable, nor do the linear diagnostics certify finite-dose success except in the stated structural cases.
+\item \emph{Selection on SELECT.} Feasibility and ``zero damage'' are defined on SELECT at a working point chosen at the threshold, so some shortfall is expected on TEST and is observed: $28$--$67\%$ of the SELECT-feasible pairs have $\CRmin<0.9$ on TEST (E2, full solver; the medians over feasible pairs are $0.90$--$0.91$, \cref{tab:e2}). None exceeds $\Dother=5\%$, but $\Dother^{\rm TEST}$ exceeds smaller allowances $d$ in up to $22\%$ of the pairs (E6). Counts of feasible pairs should be read together with the TEST metrics.
+\item \emph{Fixed hyper-parameters and normalisation.} Thresholds, $\gamma$, the dose grid and the solver parameters ($\alpha$, $\kappa$, $q$, $N_{\rm J}$) are declared a priori and not varied, except $N_{\rm J}$ in E3B (one layer); no sensitivity analysis to $\alpha$ or $\kappa$ was done. $C$ is normalised by the norm of its own site, so costs compare within a family and, across layers, only as relative costs (\cref{sec:q2}).
+\item \emph{Local diagnostics.} $\Grel$ is a numerical upper bound of $\Gamma$ and a worst case over the construction samples (\cref{sec:q3}). The bound property of $\rhoMF$ (\cref{prop:mf}) refers to the linearised problem; for the non-linear network it is an empirical regularity (no violation in E2), and $C/\rhoMF$ conflates heterogeneity, non-linearity and the metric (\cref{sec:q2}). $\varepsilon_{\rm lin}$ comes from one pair and one dose; the learning curve does not cover $n<\mathrm{PR}$; the quintile curves of E3C pool pairs with different base rates.
+\item \emph{Dependence among cells in E4.} The pooled correlation between $\Grel$ and $M$ counts cells that share sites (LM and difference-in-means rows have the same $\Grel$) and pairs, so we rely on its necessity/sufficiency reading and not on the coefficient. The gate is a single nearest-centroid probe built from two classes: no statement is made on better-trained gates.
+\item \emph{Transformer.} The zero entries of embed, attn$_1$ and res$_1$ have not been audited with the default LM configuration of the MLP experiments ($15$ linearisations, $\alpha=10^{-3}$) on a subset of pairs, and $W_{\rm embed}$ shows that the fixed solver can miss existing solutions ($6/40$ pairs). The probe result exists for $W_{\rm embed}$ only and is largely expected by construction (\cref{sec:q2}).
+\item \emph{Rank criteria.} The strict $r^\star$ depends on the power of a sign-flip test on $40$ dependent pairs and saturates (the diagnostic value is the full-rank sentinel); the practical criterion is better matched to the effect sizes found here (\cref{sec:q1}).
 \end{itemize}
 
 \section{Conclusions}\label{sec:conclusions}
 This work formulates activation shifts, gated interventions and weight updates as instances of a common local-control construction, specified by a cut $u$ and an input feature map $\varphi$.
 The associated Jacobian and response kernel expose the compatibility, effective dimension and interference of sample-wise responses before an optimisation is performed; a minimum-norm solver then turns the same local geometry into a concrete intervention whose finite-dose behaviour is evaluated on held-out data.
 The contribution is not a new kernel or optimiser, but a common mathematical language and an experimentally controlled comparison of intervention families, including explicit cases where geometry predicts structural impossibility.
-The principal empirical conclusion from the MNIST and synthetic Transformer experiments is: \tbd{state the main empirical finding in one sentence, including the main qualification}.
+The principal empirical conclusion is that whether an intervention can realise a behaviour is decided by how $\varphi$ depends on the input relative to the structure of the behaviour.
+A constant vector upstream of a linear head cannot realise a swap ($\Gamma=0$ for all $45$ pairs and $M\simeq0.001$ on the $40$ evaluation pairs), although it realises one-sided behaviours with partial success ($M=0.24$ for push and $0.86$ for suppress with the optimised vector at $h_3$). Input-dependent families can: a probe-gated pair of vectors ($M=0.33$) and weight updates ($M=0.79$--$0.99$), the latter at relative norms of $0.26$--$0.85$ of the layer norm and, at the internal layers, only with re-linearisation and, at L2, with the non-interference metric (\cref{sec:q2}).
+A comparable split appears in the Transformer (weights succeed, additive vectors on the colour token do not), but there the failure is structural only downstream of the last attention. Finally, the swap needs few effective degrees of freedom (a rank-$4$ truncation of the dense solution keeps $M=0.978$ at L3), though not those singled out by the variance of the inputs (\cref{sec:q1}).
+The qualification is that these are statements on two small systems with one training seed each; that the local geometry certifies impossibility but neither predicts success nor ranks sites (\cref{sec:q3}); and that the infeasibility of the additive Transformer sites is relative to a single fixed solver (\cref{sec:discussion}).
+The natural next steps are a content-dependent gate, interventions on the internal weights of the Transformer, an audit of the solver at the infeasible sites, further training seeds and an open-weight language model.
 
 \clearpage
 \begin{thebibliography}{99}\small
