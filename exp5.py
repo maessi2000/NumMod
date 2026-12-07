@@ -3,13 +3,16 @@ exp5.py — LESS IS MORE: TRANSFORMER SITES
 ==========================================
 Stesso framework di exp1–exp4 applicato a TinyLM (color naming, vedi core_transformers.py).
 
-Per ognuna delle 40 coppie di valutazione (a,b) e ognuno dei 7 siti
-  W_head, W_embed          pesi
-  embed, attn1, res1, attn2, res2   intervento additivo COSTANTE sulla posizione del token-colore
-(mlp1, mlp2 erano duplicati esatti di res1, res2 e sono stati rimossi)
+Per ognuna delle 40 coppie di valutazione (a,b) e ognuno degli 8 siti
+  W_head, W_embed                 pesi
+  {embed, res1, res2} × {1, [h;1]}  intervento sul residuo post-blocco k = 0, 1, 2, stessa perturbazione su OGNI riga:
+                                  φ = 1       vettore costante (ActAdd / CAA / '1-vec' di Adila)
+                                  φ = [h;1]   mappa affine della riga (LoReFT / adattatore lineare di Adila)
+Protocollo di intervento ricavato dalla letteratura: CAA e Arditi aggiungono il vettore a tutte le posizioni di un layer;
+ReFT e Adila usano mappe lineari/affini della rappresentazione; Adila indica il residuo post-blocco come locus.
 
 PROTOCOLLO (tutto scelto su SELECT, report su TEST; sequenze disgiunte fra gli split; soglie da core.py)
-  1. solver FISSO: core.solve_lm (κ = 0, α = 1e-2, 3 linearizzazioni), nessuna griglia (costo)
+  1. solver: core.solve_lm con la configurazione dell'MLP (core.DEFAULTS["joint_lm"], κ = 0)
   2. punto di lavoro s* = argmin ‖sδ‖/norma_sito con CR_min ≥ CR_TARGET e D_other ≤ DMG_TARGET su SELECT
      (griglia log + raffinamento fine) → C.  Infattibile: C = ∞, si riporta M
   3. due compiti, stessa definizione per tutti (tranne dove indicato):
@@ -17,10 +20,8 @@ PROTOCOLLO (tutto scelto su SELECT, report su TEST; sequenze disgiunte fra gli s
        M_uni = CR_ab(TEST) solo a→b, vettore risolto e dose scelta per quel solo compito (come exp4)
   4. TEST: CR_ab, CR_ba, D_other al punto s*;  null: direzioni casuali di pari norma e stesso supporto
   5. curve dose–risposta (CR_ab, CR_ba, D in funzione di ρ = ‖sδ‖/norma_sito) su SELECT, per ogni cella
-  6. controllo di propagazione: variazione dei logit per interventi sui siti; attn2/res2 sul token-colore
-     devono essere nulli perché dopo attn2 non resta comunicazione cross-position. La deviazione della relazione
-     fra i due versi è riportata solo per embed/attn1/res1 come descrittiva, non come identità della regola di somma;
-     res2-query sarebbe un sanity check separato, non parte del confronto principale.
+  6. steerability per input (Tan et al. 2024): frazione di campioni anti-steerable (margine che cala) per le due
+     direzioni, a ρ = 1.  φ = 1 a res2: anti_a + anti_b = 1 per identità (regola di somma, Γ = 0).
   7. probe a↔b sul residuo finale, solo celle fattibili (vedi core_transformers.probe_diagnostics):
        swap       transfer < 0.5 (caso) e refit ≥ 0.9   la direzione a↔b è invertita ma ancora separabile
        invariata  transfer ≥ 0.9 e refit ≥ 0.9          la rappresentazione non cambia, cambia solo la lettura a valle
@@ -28,32 +29,24 @@ PROTOCOLLO (tutto scelto su SELECT, report su TEST; sequenze disgiunte fra gli s
        misto      altrimenti                            (soglie dichiarate a priori)
 
 CLAIM E LIMITI
-  1. Solver: una sola configurazione, senza tuning. "Infattibile" vuol dire infattibile con QUESTO solver, non è una
-     prova di impossibilità. Dove un sito è già fattibile (pesi), C è un limite superiore del C ottimizzato.
-  2. Tutti i siti attivazionali iniettano un vettore costante nella posizione del token-colore, anche embed.
-     Il readout legge la query finale. Dopo attn2 non esistono più operazioni cross-position: perturbare il token-colore
-     in attn2 o res2 non può quindi modificare i logit. Questi siti sono controlli causali negativi, non test della
-     regola di somma. La relazione res2 ≡ bias della testa (Δz = W_head p) vale soltanto nel controllo separato
-     res2-query, non nel protocollo principale. Per embed/attn1/res1 l'effetto può propagarsi alla query attraverso
-     uno o più blocchi di attenzione.
-  3. Nessun gate è implementato (né sulla posizione né sul contenuto): exp5 NON dice se un intervento condizionato
-     all'input, come il gate di exp4, risolva lo swap. Un gate sulla sola posizione del colore non rompe la regola di
-     somma a res2: servirebbe un gate sul contenuto (a vs b).
-  4. Fra i pesi sono testati solo W_head (readout lineare: Δz = ΔW h(x), steering gated dalla rappresentazione) e
-     W_embed (lookup table: l'insieme delle etichette coincide con il vocabolario d'ingresso e lo swap è uno scambio
-     di righe). Nessun peso interno (qkv, out, MLP): "pesi vs attivazioni" non si estende ai pesi interni
-     (cfr. exp2, dove L1–L3 si comportano diversamente da L4).
-  5. C è in unità di ‖W‖_F (pesi) o ‖h‖ (attivazioni): confrontabile solo DENTRO la famiglia. Fra famiglie: M_min,
-     M_uni, fattibilità (norm-free).
+  1. Solver: una sola configurazione, uguale a quella dell'MLP, senza tuning per sito. "Infattibile" vuol dire infattibile
+     con QUESTO solver, non è una prova di impossibilità.  Dove un sito è già fattibile (pesi), C è un limite superiore.
+  2. Le perturbazioni sono applicate a tutte le righe (anche alla query): a res2 il readout legge la riga perturbata, e
+     res2|1 è l'analogo di h3 dell'MLP (costante a monte di una testa lineare ⇒ Γ = 0 per lo swap).  res2|[h;1] contiene
+     l'aggiornamento di W_head (Δz = W_head V [h_L;1], V = W_head⁺ ΔW): a res2 la differenza fra φ = 1 e φ = [h;1] isola
+     l'effetto della dipendenza dall'input.  Il solo token-colore (protocollo precedente) è un caso a supporto ristretto.
+  3. Nessun gate sul contenuto (a vs b) è implementato; φ = [h;1] è una retroazione affine, non una commutazione.
+  4. Fra i pesi sono testati solo W_head e W_embed; nessun peso interno (qkv, out, MLP).
+  5. C è in unità di ‖W‖_F (pesi), ‖h‖ (φ = 1) o √d (φ = [h;1]): confrontabile solo DENTRO la famiglia. Fra famiglie:
+     M_min, M_uni, fattibilità (norm-free).
   6. M_uni non è calcolato per W_embed (costo del Jacobiano); per gli altri la dose è scelta su una griglia
      dimezzata (RHO[::2]) di SELECT.
   7. Le curve dose–risposta sono su SELECT (nessun forward in più); il punto di lavoro è riportato su TEST.
-  8. Il probe legge solo il residuo finale alla query (ultima posizione), distinto dalla posizione perturbata;
-     è calcolato solo sulle celle fattibili: per le
-     famiglie senza celle fattibili non si dice nulla sulla rappresentazione. W_head: non definito (feature identiche
-     al WT per identità). res2: il refit è invariante per traslazione, informativo solo il transfer.
-  9. Task sintetico, modello encoder (attenzione bidirezionale); le 40 coppie non sono indipendenti (ogni classe
-     compare in più coppie): le mediane con IC bootstrap sulle coppie sono descrittive, senza test di ipotesi.
+  8. Il probe legge solo il residuo finale alla query; è calcolato solo sulle celle fattibili.  W_head: non definito
+     (feature identiche al WT).  φ = 1 su tutte le righe: a res2 il refit è invariante per traslazione, informativo
+     solo il transfer.
+  9. Task sintetico, modello encoder (attenzione bidirezionale); le 40 coppie non sono indipendenti: le mediane con IC
+     bootstrap sulle coppie sono descrittive, senza test di ipotesi.
 
 Output: results/exp5.json, results/plots/exp5_dose_response.png, results/plots/exp5_swap_vs_erasure.png
 """
@@ -66,16 +59,17 @@ import matplotlib.pyplot as plt
 
 from core import (EVAL_PAIRS, CR_TARGET, DMG_TARGET, RHO, pair_metrics, best_effort_point, boot_median_ci, capacity,
                   style, savefig, panel, strip, dump_json, OUT, fmt_inf)
-from core_transformers import (SITES, WEIGHT_SITES, ACT_SITES, UNI_SITES, ALPHA_TF, ITERS_TF, RHO_UNI, TFSite, TFEval,
+from core_transformers import (SITES, WEIGHT_SITES, ACT_SITES, ACT_KEYS, FEATS, UNI_SITES, ALPHA_TF, ITERS_TF, RHO_UNI, TFSite, TFEval,
                                load_tiny_lm, build_color_data, lm_forward, solve_tf, sweep_tf, choose_tf,
-                               pick_uni, probe_diagnostics, null_cr_tf, sum_rule, NAN_PROBE)
+                               pick_uni, probe_diagnostics, null_cr_tf, anti_steerable, parse_site, NAN_PROBE)
 
-FAM = {"pesi": list(WEIGHT_SITES), "attivazioni": ACT_SITES}
-UNIT = {"pesi": "‖W‖", "attivazioni": "‖h‖"}
-SITE_COLOR = {"W_head": "#C44E52", "W_embed": "#8172B2", "embed": "#4C72B0", "attn1": "#64B5CD",
-              "res1": "#55A868", "attn2": "#843C39", "res2": "#DD8452"}
-SITE_LABEL = {"W_head": "W_head", "W_embed": "W_embed", "embed": "embed", "attn1": "attn₁",
-              "res1": "res₁", "attn2": "attn₂", "res2": "res₂"}
+FAM = {"pesi": list(WEIGHT_SITES), "attivazioni": ACT_KEYS}
+UNIT = {"pesi": "‖W‖", "attivazioni": "‖h‖ | √d"}
+_COL = {"embed": ("#9DB4D9", "#4C72B0"), "res1": ("#9BD0A8", "#55A868"), "res2": ("#EDB08A", "#DD8452")}   # (φ = 1, φ = [h;1])
+SITE_COLOR = {"W_head": "#C44E52", "W_embed": "#8172B2",
+              **{f"{s}|{f}": _COL[s][k] for s in ACT_SITES for k, f in enumerate(FEATS)}}
+SITE_LABEL = {"W_head": "W_head", "W_embed": "W_embed",
+              **{f"{s}|{f}": f"{s} " + ("1" if f == "const" else "[h;1]") for s in ACT_SITES for f in FEATS}}
 nan = float("nan")
 K_RHO1 = int(np.argmin(np.abs(RHO - 1.0)))      # indice della griglia più vicino a ρ = 1
 
@@ -97,7 +91,7 @@ def run_cell(site, ev_sel, ev_test, base_sel, base_test, pool, test, rng) -> dic
     t_pt, t_be = at_test(delta, pt["scale"]), at_test(delta, be["scale"])
     # ── solo a→b (W_embed escluso) ──
     m_uni = d_uni = nan
-    if site.name in UNI_SITES:
+    if site.key in UNI_SITES:
         d_u = solve_tf(site, "ab")
         p_u = pick_uni(sweep_tf(site, d_u, ev_sel, base_sel, rho=RHO_UNI))
         t_u = at_test(d_u, p_u["scale"])
@@ -109,13 +103,12 @@ def run_cell(site, ev_sel, ev_test, base_sel, base_test, pool, test, rng) -> dic
         gamma_rel = capacity(J0 @ J0.T) / float(np.sqrt(max(np.mean(np.sum(J0 ** 2, 1)), 1e-30)))
     # ── controlli ──
     dn = float(np.linalg.norm(delta))
-    dev = nan
-    if site.name in {"embed", "attn1", "res1"} and dn > 0:  # asimmetria empirica dei due versi a ρ = 1
-        sr = sum_rule(site, delta, site.wnorm / dn, ev_test)
-        dev = abs(sr[0] + sr[1]) / max(abs(sr[0]), abs(sr[1]), 1e-12)
+    anti = [nan, nan]
+    if site.feat is not None and dn > 0:                    # siti attivazionali: steerability per input a ρ = 1
+        anti = anti_steerable(site, delta, site.wnorm / dn, ev_test)
     ev_ab = ev_test.sub((ev_test.y == a) | (ev_test.y == b))
     probe = probe_diagnostics(site, delta, pt["scale"], pool, test) if status == "feasible" else dict(NAN_PROBE)
-    return {"site": site.name, "pair": [a, b], "status": status,
+    return {"site": site.key, "pair": [a, b], "status": status,
             "C": pt["rel_norm"] if status == "feasible" else float("inf"),
             "scale": pt["scale"], "rel_norm_point": pt["rel_norm"],
             "cr_ab": t_pt["confusion_ab"], "cr_ba": t_pt["confusion_ba"], "cr_min": t_pt["min_confusion"],
@@ -124,7 +117,7 @@ def run_cell(site, ev_sel, ev_test, base_sel, base_test, pool, test, rng) -> dic
             "M_uni": m_uni, "D_uni": d_uni,
             **probe,
             "null_cr_min": null_cr_tf(site, delta, pt["scale"], ev_ab, rng=rng),
-            "sum_rule_dev": dev, "gamma_rel": gamma_rel, "curve": curve_of(recs),
+            "anti_a": anti[0], "anti_b": anti[1], "gamma_rel": gamma_rel, "curve": curve_of(recs),
             "delta_norm": dn, "wnorm": site.wnorm}
 
 
@@ -157,13 +150,13 @@ def statistics(cells: list[dict]):
                       "damage_median_feasible": med([c["damage"] for c in feas]),
                       "cr_min_free_select_median": med([max(min(r[1], r[2]) for r in c["curve"]) for c in cs]),
                       "damage_rho1_select_median": med([c["curve"][K_RHO1][3] for c in cs]),
-                      "sum_rule_dev_median": med(fin_(col(s, "sum_rule_dev"))),
+                      "anti_sum_median": med(fin_(col(s, "anti_a") + col(s, "anti_b"))),
                       "gamma_rel_median": med(fin_(col(s, "gamma_rel")))}
     print(f"\n  soglie: CR_min ≥ {CR_TARGET:.0%}, D_other ≤ {DMG_TARGET:.0%}  |  solver fisso LM: α = {ALPHA_TF:g}, iters = {ITERS_TF}")
     for fam, members in FAM.items():
         print(f"\n  famiglia: {fam}   (C in unità di {UNIT[fam]}; M_min, M_uni: norm-free)")
-        print(f"  {'sito':9s}{'fattibili':>10s}{'C mediana [IC95%]':>26s}{'M_min [IC95%]':>24s}{'M_uni [IC95%]':>24s}"
-              f"{'CR_min*':>9s}{'D*':>7s}{'CR_min lib.':>12s}{'D(ρ=1)':>8s}{'dev somma':>11s}{'Γ_rel':>8s}")
+        print(f"  {'sito':12s}{'fattibili':>10s}{'C mediana [IC95%]':>26s}{'M_min [IC95%]':>24s}{'M_uni [IC95%]':>24s}"
+              f"{'CR_min*':>9s}{'D*':>7s}{'CR_min lib.':>12s}{'D(ρ=1)':>8s}{'anti a+b':>11s}{'Γ_rel':>8s}")
         order = sorted(members, key=lambda s: (-summary[s]["n_feasible"],
                                                summary[s]["C_median"] if np.isfinite(summary[s]["C_median"]) else float("inf"),
                                                -summary[s]["M_min_median"]))
@@ -171,15 +164,15 @@ def statistics(cells: list[dict]):
             r = summary[s]
             uni = (f"{r['M_uni_median']:>9.3f} [{r['M_uni_lo']:.3f},{r['M_uni_hi']:.3f}]"
                    if np.isfinite(r["M_uni_median"]) else f"{'n.d.':>24s}")
-            print(f"  {s:9s}{r['n_feasible']:>7d}/{len(EVAL_PAIRS)}"
+            print(f"  {s:12s}{r['n_feasible']:>7d}/{len(EVAL_PAIRS)}"
                   f"{fmt_inf(r['C_median']):>10s} [{fmt_inf(r['C_lo'])},{fmt_inf(r['C_hi'])}]"
                   f"{r['M_min_median']:>9.3f} [{r['M_min_lo']:.3f},{r['M_min_hi']:.3f}]{uni}"
                   f"{r['cr_min_test_median_feasible']:>9.3f}{r['damage_median_feasible']:>7.3f}"
                   f"{r['cr_min_free_select_median']:>12.3f}{r['damage_rho1_select_median']:>8.3f}"
-                  f"{r['sum_rule_dev_median']:>11.1e}{r['gamma_rel_median']:>8.3f}")
+                  f"{r['anti_sum_median']:>11.2f}{r['gamma_rel_median']:>8.3f}")
     print("  (* = mediana sulle sole celle fattibili: condizionata alla fattibilità.  CR_min lib. = massimo su ρ di "
           "min(CR_ab, CR_ba) su SELECT, senza vincolo sul danno;  D(ρ=1) = danno su SELECT a ρ ≈ 1;")
-    print("   dev somma = |Δab+Δba|/max|Δ| a ρ = 1: ≈0 ⇒ shift opposti per identità, swap impossibile;")
+    print("   anti a+b = frazione anti-steerable a→b più b→a a ρ = 1 (Tan et al.): = 1 ⇒ shift opposti per identità, swap impossibile;")
     print("   Γ_rel = dist(0, conv{J_i})/√mean‖J_i‖² da K al WT: ≈0 ⇒ nessun controllo lineare alza tutti i margini)")
     return summary
 
@@ -187,19 +180,19 @@ def statistics(cells: list[dict]):
 def probe_report(cells: list[dict]) -> dict:
     """Swap / invariata / erasure per sito (celle fattibili; W_head escluso: feature identiche al WT)."""
     print("\n  probe a↔b sul residuo finale, su sequenze di TEST (solo celle fattibili).  W_head: n.d. (X_p ≡ X_wt)")
-    print(f"  {'sito':9s}{'n':>4s}{'tetto WT':>10s}{'transfer':>10s}{'refit':>8s}{'swap':>6s}{'invariata':>11s}{'erasure':>9s}{'misto':>7s}")
+    print(f"  {'sito':12s}{'n':>4s}{'tetto WT':>10s}{'transfer':>10s}{'refit':>8s}{'swap':>6s}{'invariata':>11s}{'erasure':>9s}{'misto':>7s}")
     out = {}
     for s in SITES:
         if s == "W_head":
             continue
         fin = [c for c in cells if c["site"] == s and c["status"] == "feasible"]
         if not fin:
-            print(f"  {s:9s}{0:>4d}      (nessuna cella fattibile: nessuna conclusione sulla rappresentazione)")
+            print(f"  {s:12s}{0:>4d}      (nessuna cella fattibile: nessuna conclusione sulla rappresentazione)")
             continue
         tr, rf = np.array([c["probe_transfer"] for c in fin]), np.array([c["probe_refit"] for c in fin])
         cnt = Counter(classify(t, r) for t, r in zip(tr, rf))
         out[s] = {"n": len(fin), **{k: cnt.get(k, 0) for k in ("swap", "invariata", "erasure", "misto")}}
-        print(f"  {s:9s}{len(fin):>4d}{np.median([c['probe_wt'] for c in fin]):>10.2f}{np.median(tr):>10.2f}"
+        print(f"  {s:12s}{len(fin):>4d}{np.median([c['probe_wt'] for c in fin]):>10.2f}{np.median(tr):>10.2f}"
               f"{np.median(rf):>8.2f}{out[s]['swap']:>6d}{out[s]['invariata']:>11d}{out[s]['erasure']:>9d}{out[s]['misto']:>7d}")
     return out
 
@@ -294,7 +287,7 @@ def fig_swap_vs_erasure(cells):
     ax.legend(loc="center left", bbox_to_anchor=(0, 0.35), fontsize=7)
     panel(ax, "C", "swap / invariata / erasure (celle fattibili)")
 
-    ax = fig.add_subplot(gs[1, 5:7])
+    ax = fig.add_subplot(gs[1, 5:])
     for i, s in enumerate(SITES):
         strip(ax, i - 0.18, [c["cr_min"] for c in by[s]], SITE_COLOR[s], width=0.12, seed=i)
         strip(ax, i + 0.18, [np.mean(c["null_cr_min"]) for c in by[s]], "gray", width=0.12, seed=20 + i)
@@ -326,7 +319,7 @@ def main():
     rng, cells = np.random.default_rng(0), []
     for name in SITES:
         t_site = time.time()
-        stage = None if name == "W_embed" else (model.stages[-1] if name == "W_head" else name)
+        stage = None if name == "W_embed" else (model.stages[-1] if name == "W_head" else parse_site(name)[0])
         ev_sel = TFEval(model, name, tok_s, y_s, h=None if stage is None else h_s[stage])
         ev_test = TFEval(model, name, tok_t, y_t, h=None if stage is None else h_t[stage])
         for pair in EVAL_PAIRS:

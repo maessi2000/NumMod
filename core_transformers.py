@@ -5,7 +5,7 @@ Estende core.py con tutto ciò che serve a exp5:
 
   * LM_SPEC, ColorData, split_color_data, TinyLM, lm_forward, load/save
   * TFSite: sito di steering — pesi (W_head, W_embed) OPPURE attivazioni additive
-    (embed, attn1, res1, attn2, res2) iniettate sulla posizione che contiene il token-colore
+    (embed, res1, res2; φ = 1 oppure φ = [h;1]) iniettate su tutte le righe della sequenza
   * TFEval: valutazione veloce di θ + sδ (cache del residuo al sito, si ricalcola solo il suffisso)
   * J del margine, solver LM (core.solve_lm, config FISSA), sweep/choose (griglia RHO + raffinamento fine)
   * probe lineare (numpy) per distinguere swap / erasure / rappresentazione invariata; controlli (null, regola di somma)
@@ -19,29 +19,29 @@ Split.  Le sequenze possibili sono N = n_colors·(L-1)·n_filler^(L-2).  Constru
 estratti SENZA rimpiazzo dalla stessa permutazione: insiemi DISGIUNTI di sequenze (come la partizione di
 MNIST in core.split_indices).  Niente sequenza di TEST/SELECT è vista in training né per costruire J.
 
-Siti additivi (h = residuo; p = vettore costante sulla posizione del token-colore; gli altri token non sono toccati)
-  embed  h0 = tok_emb + pos_emb        ≡ perturbare il residuo iniziale del token-colore (non la query)
-  attn1  dopo l'attenzione del blocco 1 (residuo a metà blocco)
-  res1   dopo il blocco 1               (≡ uscita dell'MLP 1: il vecchio sito mlp1 era un duplicato)
-  attn2  dopo l'attenzione del blocco 2
-  res2   dopo il blocco 2, sulla posizione del colore
-Il readout usa invece la query (ultima posizione). Dopo attn2 non rimane alcuna operazione che trasferisca
-informazione fra posizioni: MLP e readout sono position-wise. Pertanto perturbazioni su attn2/res2 al token-colore
-non raggiungono la query e devono lasciare invariati i logit (controllo causale negativo). La nota
-"res2 equivale al bias della testa" vale SOLO per un intervento res2 sulla query, non per il protocollo principale.
-Il controllo res2-query può essere mantenuto separatamente come sanity check algebrico della regola di somma.
+Siti attivazionali (u = residuo allo stadio; stessa perturbazione su OGNI riga j della sequenza, query inclusa)
+  stadi    embed, res1, res2 = residuo post-blocco k = 0, 1, 2  (locus di Adila et al. 2026: dopo la skip-connection;
+           attn1/attn2 sono loci di sotto-strato e sono stati rimossi)
+  φ = 1      Δh_j = v              vettore costante: ActAdd / CAA (aggiunto a tutte le posizioni di un layer), '1-vec' di Adila
+  φ = [h;1]  Δh_j = V [h_j; 1]     mappa affine della riga (stessa V su tutte le righe): LoReFT senza vincolo di sottospazio
+                                    (Δh = Rᵀ(Wh+b−Rh) = Rᵀ[W−R, b][h;1]) e adattatore lineare di Adila (W2 W1 h) con bias
+  Le due famiglie sono annidate (v ⊂ V) e interpolano come il rango r di E7 (r = 0: solo bias, r = d: piena).
+  Con perturbazione su tutte le righe, a res2 la query è perturbata: Δz = W_head(v + V[h_L;1]).  Per φ = 1 vale la
+  regola di somma (Γ = 0 per lo swap), come per h3 dell'MLP; per φ = [h;1] Γ = ‖w_b−w_a‖·γ_SVM({[h_L;1]}) > 0 se le
+  feature a/b sono separabili da un iperpiano affine, e res2|aff contiene W_head (V = W_head⁺ ΔW).
+  Le feature φ_j sono calcolate sul residuo PULITO (come nel formalismo (u, φ)); gradiente g = ∂m/∂u per autodiff.
 
-Solver (config FISSA, nessuna griglia: costo).  `solve_tf`: core.solve_lm (Levenberg–Marquardt, κ = 0)
-con α relativo = `ALPHA_TF` e `ITERS_TF` linearizzazioni.  TFSite espone a solve_lm la stessa interfaccia di
+Solver.  `solve_tf`: core.solve_lm (Levenberg–Marquardt, κ = 0) con la STESSA configurazione dell'MLP
+(core.DEFAULTS["joint_lm"], κ azzerato): α = 1e-3, tetto di 15 linearizzazioni (LM si ferma prima se il guadagno < 1e-4).  TFSite espone a solve_lm la stessa interfaccia di
 core.Site: `system(δ)` = (J, r) bilanciati linearizzati in θ+δ e `residual(δ)` = r bilanciato (solo forward).
 
 Convenzione sulle coordinate di δ:
   * TFSite.*  (solve, system_at, logits, expand_delta)   δ nelle coordinate del SITO: 64 per le attivazioni,
     640 per W_head, 448 per W_embed (solo le righe a, b, filler, query: le altre hanno derivata nulla);
   * TFEval.*  (logits, predict)                           δ PIENO (960 per W_embed): la conversione
-    `site.expand_delta` è fatta in `sweep_tf`, `sum_rule` e `null_cr_tf`.
-C = ‖s*δ‖/norma del sito: ‖W‖_F per i pesi, ‖h‖ medio (allo stadio del sito) per le attivazioni ⇒ C è
-confrontabile SOLO dentro la stessa famiglia; fra famiglie si usano M_min, M_uni.
+    `site.expand_delta` è fatta in `sweep_tf`, `anti_steerable` e `null_cr_tf`.
+C = ‖s*δ‖/norma del sito: ‖W‖_F per i pesi; ‖h‖ medio su tutte le righe per φ = 1; √d (= ‖I_d‖_F: Δh ~ h a ρ = 1)
+per φ = [h;1] ⇒ C è confrontabile SOLO dentro la stessa famiglia; fra famiglie si usano M_min, M_uni.
 """
 from __future__ import annotations
 
@@ -65,11 +65,14 @@ VOCAB = LM_SPEC["n_colors"] + LM_SPEC["n_filler"] + 1        # colori | filler |
 CKPT_LM = Path("checkpoints/tiny_lm.pt")
 
 WEIGHT_SITES = {"W_head": "head.weight", "W_embed": "embed.weight"}
-ACT_SITES = ["embed", "attn1", "res1", "attn2", "res2"]
-SITES = list(WEIGHT_SITES) + ACT_SITES
+ACT_SITES = ["embed", "res1", "res2"]                  # residuo post-blocco k = 0, 1, 2
+FEATS = ("const", "aff")                               # φ = 1  |  φ = [h;1]
+ACT_KEYS = [f"{s}|{f}" for s in ACT_SITES for f in FEATS]
+SITES = list(WEIGHT_SITES) + ACT_KEYS
 UNI_SITES = [s for s in SITES if s != "W_embed"]      # M_uni: W_embed escluso (costo del Jacobiano)
 
-ALPHA_TF, ITERS_TF = 1e-2, 3     # solver fisso: α relativo, numero di linearizzazioni
+SOLVER_TF = {**DEFAULTS["joint_lm"], "kappa": 0.0}     # stesso solver dell'MLP, senza metrica Q
+ALPHA_TF, ITERS_TF = SOLVER_TF["alpha"], SOLVER_TF["iters"]
 N_JAC_TF = 80                    # campioni per direzione che costruiscono J
 PROBE_N = 500                    # campioni per classe (construction, disgiunti da quelli di J) per il probe
 RHO_UNI = RHO[::2]               # griglia dimezzata per la dose di M_uni (massimo, non norma minima)
@@ -149,32 +152,33 @@ class TinyLM(nn.Module):
         return lm_forward(self, tok)
 
 
-def _inject(h, p, target_pos=None):
-    # Iniezione mirata solo sul token temporale target
-    if p is None:
-        return h
+def _inject(h, p):
+    """h + p su TUTTE le righe: p = [d] (φ = 1) oppure [B,L,d] (φ = [h;1]: Δh_j = V φ(h_j))."""
+    return h + (p if p.dim() == 3 else p.reshape(1, 1, -1))
 
-    if target_pos is None:
-        return torch.cat([h[:, :-1], h[:, -1:] + p.reshape(1, 1, -1)], dim=1)
 
-    h_mod = h.clone()
-    batch_indices = torch.arange(h.size(0), device=h.device)
-    h_mod[batch_indices, target_pos, :] += p.reshape(1, -1)
-    return h_mod
+def parse_site(key: str):
+    """'res1|aff' -> ('res1', 'aff');  sito-peso -> (key, None)."""
+    return (key, None) if key in WEIGHT_SITES else tuple((key.split("|") + ["const"])[:2])
+
+
+def site_pert(feat, v, h):
+    """Perturbazione per lm_forward dal vettore del sito v.  h = residuo PULITO allo stadio [B,L,d] (solo φ = [h;1])."""
+    if feat != "aff":
+        return v
+    d = h.size(-1)
+    phi = torch.cat([h, torch.ones_like(h[..., :1])], -1)             # [B,L,d+1]
+    return phi @ v.view(d, d + 1).T                                    # Δh_j = V [h_j; 1]
 
 
 def lm_forward(base: TinyLM, tok, act_pert: dict | None = None, start: str | None = None, h=None,
                stop: str | None = None, embed_weight=None, head_weight=None, return_stages: bool = False):
-    """UNICO forward del modello.  act_pert = {stadio: p}.  start/h: riparte dal residuo `h` (completo, [B,L,d],
+    """UNICO forward del modello.  act_pert = {stadio: p} (p su tutte le righe, vedi _inject).  start/h: riparte dal residuo `h` (completo, [B,L,d],
     PRIMA dell'iniezione) calcolato allo stadio `start`.  stop: restituisce il residuo completo a quello stadio
     (dopo l'eventuale iniezione) invece dei logit.  embed_weight / head_weight sostituiscono un singolo
     parametro senza copiare il modello.  return_stages: restituisce (logits, {stadio: residuo})."""
     P = act_pert or {}
     states = {} if return_stages else None
-
-    n_colors = LM_SPEC["n_colors"]
-    color_mask = tok < n_colors
-    target_pos = color_mask.to(dtype=torch.long).argmax(dim=1)  # posizione del token colore (prima occorrenza)
 
     if start is None:
         emb = base.embed(tok) if embed_weight is None else torch.nn.functional.embedding(tok, embed_weight)
@@ -189,7 +193,7 @@ def lm_forward(base: TinyLM, tok, act_pert: dict | None = None, start: str | Non
 
         p_val = P.get(name)
         if p_val is not None:
-            h = _inject(h, p_val, target_pos=target_pos)
+            h = _inject(h, p_val)
 
         if return_stages:
             states[name] = h
@@ -231,15 +235,16 @@ class TFEval:
     W_embed: forward completo con la tabella di embedding sostituita (nessuna copia del modello)."""
 
     def __init__(self, base, name, tok, y, h=None):
-        self.base, self.name, self.tok, self.y = base, name, tok, y
+        self.base, self.key, self.tok, self.y = base, name, tok, y
+        self.name, self.feat = parse_site(name)              # stadio (o nome del peso) e famiglia φ
         self.y_np = y.cpu().numpy()
         if h is None and name != "W_embed":
             with torch.no_grad():
-                h = lm_forward(base, tok, stop=base.stages[-1] if name == "W_head" else name)
+                h = lm_forward(base, tok, stop=base.stages[-1] if name == "W_head" else self.name)
         self.h, self._z0 = h, None
 
     def sub(self, mask) -> "TFEval":
-        return TFEval(self.base, self.name, self.tok[mask], self.y[mask], None if self.h is None else self.h[mask])
+        return TFEval(self.base, self.key, self.tok[mask], self.y[mask], None if self.h is None else self.h[mask])
 
     @torch.no_grad()
     def logits(self, delta=None, s: float = 1.0):
@@ -261,7 +266,8 @@ class TFEval:
             if delta is not None:
                 W = W + torch.as_tensor(s * delta, dtype=W.dtype, device=W.device).view_as(W)
             return lm_forward(b, self.tok, embed_weight=W).cpu()
-        P = None if delta is None else {self.name: torch.as_tensor(s * delta, dtype=torch.float32, device=DEVICE)}
+        P = None if delta is None else {self.name: site_pert(
+            self.feat, torch.as_tensor(s * delta, dtype=torch.float32, device=DEVICE), self.h)}
         return lm_forward(b, self.tok, P, start=self.name, h=self.h).cpu()
 
     @property
@@ -289,7 +295,8 @@ class TFSite:
     che core.solve_lm si aspetta da un sito."""
 
     def __init__(self, base: TinyLM, name: str, pair, pool: dict, n_jac: int = N_JAC_TF):
-        self.base, self.name = base, name
+        self.base, self.key = base, name
+        self.name, self.feat = parse_site(name)              # stadio (o nome del peso) e famiglia φ
         self.is_weight = name in WEIGHT_SITES
         self.param_name = WEIGHT_SITES.get(name)
         self.a, self.b = int(pair[0]), int(pair[1])
@@ -306,14 +313,13 @@ class TFSite:
                 other = range(LM_SPEC["n_colors"], base.embed.num_embeddings)
                 self.active_embed_rows = np.asarray(sorted({self.a, self.b, *other}), dtype=np.int64)
                 self.dim = len(self.active_embed_rows) * base.d_model
-        else:       # ‖h‖ medio allo stadio del sito, sulla posizione del token-colore
+        else:       # φ = 1: ‖h‖ medio (tutte le righe) allo stadio; φ = [h;1]: √d = ‖I_d‖_F
             with torch.no_grad():
                 tok = torch.cat([pool[self.a][:32], pool[self.b][:32]])
-                h = lm_forward(base, tok, stop=name)
-                pos = (tok < LM_SPEC["n_colors"]).long().argmax(dim=1)
-                idx = torch.arange(len(tok), device=tok.device)
-                h_color = h[idx, pos]
-            self.wnorm, self.dim = float(h_color.norm(dim=1).mean()), base.d_model
+                h = lm_forward(base, tok, stop=self.name)
+            d = base.d_model
+            self.wnorm = math.sqrt(d) if self.feat == "aff" else float(h.norm(dim=-1).mean())
+            self.dim = d * (d + 1) if self.feat == "aff" else d
 
     def _keys(self, direction):
         return {None: [(self.a, self.b), (self.b, self.a)], "ab": [(self.a, self.b)], "ba": [(self.b, self.a)]}[direction]
@@ -350,7 +356,8 @@ class TFSite:
         if self.name == "W_head":
             W = self.base.head.weight
             return lm_forward(self.base, tok, stop=stop, head_weight=W + dW.view_as(W))
-        return lm_forward(self.base, tok, {self.name: dW}, stop=stop)
+        h = lm_forward(self.base, tok, stop=self.name) if self.feat == "aff" else None     # residuo pulito per φ
+        return lm_forward(self.base, tok, {self.name: site_pert(self.feat, dW, h)}, stop=stop)
 
     def system_at(self, delta=None, direction=None):
         """(J, r) bilanciati linearizzati in θ + δ.  direction: None = a→b e b→a (swap), 'ab' / 'ba' = un solo verso."""
@@ -423,7 +430,7 @@ def margin_jacobian_tf(site: TFSite, tok, tgt, k_idx, delta_base=None, chunk=256
             base_v = db if db is not None else torch.zeros(site.dim, device=DEVICE)
 
             def f(v, tok_c=tok_c, k_c=k_c, h_c=h_c):
-                out = lm_forward(base, tok_c, {site.name: base_v + v}, start=site.name, h=h_c)
+                out = lm_forward(base, tok_c, {site.name: site_pert(site.feat, base_v + v, h_c)}, start=site.name, h=h_c)
                 return out[:, tgt] - out.gather(1, k_c[:, None]).squeeze(1)
         v0 = torch.zeros(site.dim, device=DEVICE)
         if site.name == "W_embed":
@@ -546,14 +553,11 @@ def null_cr_tf(site: TFSite, delta: np.ndarray, s: float, ev_ab: TFEval, n_null:
     return out
 
 
-def sum_rule(site: TFSite, delta: np.ndarray, s: float, ev: TFEval) -> list[float]:
-    """Variazioni medie dei due margini direzionali a dose s (TEST).
-
-    Nel protocollo principale la perturbazione è sul token-colore: per embed/attn1/res1 i valori
-    sono una diagnostica empirica, non devono soddisfare un'identità generale. Per attn2/res2
-    sul token-colore i logit sono invariati per assenza di comunicazione cross-position. La vera
-    identità di somma si verifica solo in un controllo distinto che perturba res2 sulla query."""
+def anti_steerable(site: TFSite, delta: np.ndarray, s: float, ev: TFEval) -> list[float]:
+    """Frazione di campioni TEST 'anti-steerable' (Tan et al. 2024) a dose s: quelli il cui margine direzionale
+    a→b (rispettivamente b→a) CALA invece di crescere.  Sito costante a monte di una testa lineare: Δ(b−a) è lo stesso
+    per ogni input, quindi anti_a + anti_b = 1 esattamente (regola di somma); con φ dipendente dall'input può essere < 1."""
     d = (ev.logits(site.expand_delta(delta), s) - ev.z0).double()
     ia, ib = torch.as_tensor(ev.y_np == site.a), torch.as_tensor(ev.y_np == site.b)
-    return [float((d[ia][:, site.b] - d[ia][:, site.a]).mean()),
-            float((d[ib][:, site.a] - d[ib][:, site.b]).mean())]
+    return [float(((d[ia][:, site.b] - d[ia][:, site.a]) < 0).double().mean()),
+            float(((d[ib][:, site.a] - d[ib][:, site.b]) < 0).double().mean())]
