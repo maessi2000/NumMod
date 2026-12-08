@@ -80,7 +80,7 @@ intervention families can be compared under a shared sample-wise objective.
 On MNIST, a constant steering vector upstream of a linear head cannot swap two classes
 (capacity $\Gamma=0$ for all 45 pairs; success $M\simeq0.001$ on the 40 evaluation pairs), whereas a probe-gated pair of vectors ($M=0.33$) and
 weight updates ($M=0.79$--$0.99$ from the first to the last layer) can, the latter at a relative norm of $0.26$--$0.85$ of the layer norm.
-In a small Transformer the weight sites succeed and the additive sites on the colour token do not, and the sites downstream of the last attention are structurally inert.
+In a small Transformer the same split appears at the residual stream: a constant additive vector fails the swap at every stage (exactly so at the last one, where the sum rule applies), whereas an affine, input-dependent map $h\mapsto h+V[h;1]$ succeeds on all 40 pairs at all three stages, as weight updates do.
 \end{abstract}
 
 \tableofcontents
@@ -265,6 +265,7 @@ Rank-$r$ weights & $W_\ell,\ \delta W=VP_r^{\!\top}$ & $a_\ell$ & $P_r^{\!\top}h
 Bias only ($r=0$) & $b_\ell,\ \delta b=V$ & $a_\ell$ & $1$ & $\delta b$ & $d_\ell$ & $1$ & $d_\ell$\\
 Constant (steering vector) & state $h_\ell$ & $h_\ell$ & $1$ & $v$ & $d_\ell$ & $1$ & $d_\ell$\\
 Gate & state $h_\ell$ & $h_\ell$ & $[\pi,\,1-\pi]$ & $\pi v_{ab}+(1-\pi)v_{ba}$ & $d_\ell$ & $2$ & $2d_\ell$\\
+Affine state map & state $h_\ell$ & $h_\ell$ & $[h_\ell;1]$ & $V[h_\ell;1]$ & $d_\ell$ & $d_\ell{+}1$ & $d_\ell(d_\ell{+}1)$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -286,8 +287,13 @@ The gate is a nearest-centroid probe on the clean state, $\pi(x)=\mathbb 1[\|u-c
 It is a linear classifier: $\|u-c_a\|^2-\|u-c_b\|^2=-2u^\top(c_a-c_b)+\|c_a\|^2-\|c_b\|^2$, so $\pi=\mathbb 1[w_\pi^\top u>\beta]$ with $w_\pi=c_a-c_b$, $\beta=\tfrac12(\|c_a\|^2-\|c_b\|^2)$.
 The input thus selects one of two constant vectors: a switching feedback.
 
+\paragraph{Affine state map.}
+With $\varphi=[h;1]$ the intervention is $\Delta u=V[h;1]=Ah+b$: it contains the constant site ($A=0$) and a linear map of the state, and the two are nested like the ranks of \cref{sec:rank}.
+It has the form of the LoReFT intervention $h+R^\top(Wh+b-Rh)$ \cite{wu2024}, here without the subspace constraint, and of the linear adapters on the post-block residual stream of \cite{adila2026}, whose constant-vector variant is the case $\varphi=1$.
+Like the gate it makes $\varphi$ depend on the input, but through the state and not through a binary probe.
+
 \paragraph{Control-law reading.}
-Constant site: open loop. Dense weights: linear state feedback with gain $\delta W$. Rank-$r$ weights: feedback through $r$ measurements $P_r^\top h$. Gate: switched feedback.
+Constant site: open loop. Dense weights: linear state feedback with gain $\delta W$. Rank-$r$ weights: feedback through $r$ measurements $P_r^\top h$. Gate: switched feedback. Affine state map: affine state feedback.
 \emph{All of them must satisfy the constraints of all samples with the same $V$.}
 
 \subsection{Linear response and the response kernel}\label{sec:linear}
@@ -610,19 +616,34 @@ A sequence $\tau=(\tau_1,\dots,\tau_L)$ has hidden states $h^{(S)}_j\in\R^{d}$ a
 Layer normalisation, the MLP, the residual sums and the readout all act position by position: \emph{attention is the only coupling between positions}.
 Here each sequence has one colour token at a position $\pi\ne L$, filler tokens elsewhere and a constant query token at position $L$, and the label is the colour.
 
-\paragraph{Additive sites.}
-For $S\in\{\mathrm{embed},\mathrm{attn}_1,\mathrm{res}_1,\mathrm{attn}_2,\mathrm{res}_2\}$ the cut is the state of the colour row, $u_i=h^{(S)}_{i,\pi_i}$, with $\varphi=1$ ($k=1$, $p=d$): a constant vector added to that row, whose position varies from sample to sample.
-$W_{\rm head}$ is the readout site of \cref{prop:svm} with $u=z$ and $\varphi=h^{(\mathrm{res}_2)}_L$. $W_{\rm embed}$ is treated below. All other tools (\cref{sec:linear}--\cref{sec:rank}) apply unchanged, with $g_i$ obtained by automatic differentiation.
+\paragraph{Residual-stream sites.}
+The perturbation is applied to \emph{all} rows of the sequence at one stage, as in the usual steering protocols: CAA adds its vector at every token position after the prompt, at one layer \cite{rimsky2024}; activation addition and directional ablation in \cite{arditi2024} act on all positions; ReFT and the adapters of \cite{adila2026} are maps of the representation shared across positions.
+The stages are those after each block, $S\in\{\mathrm{embed},\mathrm{res}_1,\mathrm{res}_2\}$, i.e.\ the residual stream after the skip connection, which \cite{adila2026} indicate as the principled locus; the mid-block stages $\mathrm{attn}_k$ are not used.
+Two families, with $\varphi$ computed on the clean state: $\varphi=1$, $\Delta h_j=v$ for every row $j$ ($p=d$); and $\varphi=[h;1]$, $\Delta h_j=V[h^{(S)}_j;1]$ with the same $V\in\R^{d\times(d+1)}$ on every row ($p=d(d+1)$).
+The cut is the whole state $u=h^{(S)}$ and the parameters are shared by the rows, so $J_i=\sum_jg_{ij}\otimes\varphi_{ij}$ with $g_{ij}=\partial m_i/\partial h^{(S)}_j$ by automatic differentiation, and $K_{ii'}=\sum_{j,j'}(g_{ij}^\top g_{i'j'})(\varphi_{ij}^\top\varphi_{i'j'})$, as for $W_{\rm embed}$ below.
+$W_{\rm head}$ is the readout site of \cref{prop:svm} with $u=z$ and $\varphi=h^{(\mathrm{res}_2)}_L$. All other tools (\cref{sec:linear}--\cref{sec:rank}) apply unchanged.
 
 \begin{theorem}[causal negative control]\label{thm:cone}
-A constant perturbation $p$ of row $\pi\ne L$ at stage $\mathrm{attn}_2$ or $\mathrm{res}_2$ leaves the logits unchanged: $g_i=0$, $J=0$, $K=0$, $\Gamma=0$ for every input.
+A constant perturbation $p$ of a single row $\pi\ne L$ at stage $\mathrm{attn}_2$ or $\mathrm{res}_2$ leaves the logits unchanged: $g_i=0$, $J=0$, $K=0$, $\Gamma=0$ for every input.
 \end{theorem}
 \begin{proof}
 After $\mathrm{attn}_2$ only the second MLP (position-wise), the residual sum (position-wise) and the readout of row $L$ remain. Row $L$ at the output depends only on row $L$ at the input, which is unmodified because $\pi\ne L$.
 \end{proof}
-For $\mathrm{embed}$, $\mathrm{attn}_1$ and $\mathrm{res}_1$, at least one later attention transports the perturbation to row $L$: with attention weights $\alpha_{L\pi}$, $\Delta A(h)_L=O\big(\sum_j[\Delta\alpha_{Lj}v_j+\alpha_{Lj}\Delta v_j]\big)$, where $\Delta v_\pi=W_v\,\mathrm{LN}'(h_\pi)p$ and $\Delta\alpha$ enters through $\Delta k_\pi$.
-The Jacobian therefore depends on the sample (attention pattern, filler content) and there is no sum rule by identity.
-The algebraic counterpart is a perturbation of $\mathrm{res}_2$ on the \emph{query} row: $\Delta z=W_{\rm head}p$, exactly the setting of \cref{thm:sum}; it serves as a separate sanity check, not as part of the main comparison.
+The theorem is the reason why the perturbation covers the query row, which the readout reads: an intervention confined to another row at the last stages is inert for causal reasons that say nothing about the intervention family.
+At $\mathrm{embed}$ and $\mathrm{res}_1$ the perturbation reaches the query only through the later attentions: the Jacobian depends on the sample (attention pattern, filler content) and there is no sum rule by identity, for either family.
+At $\mathrm{res}_2$ the readout row is perturbed directly and the following holds.
+
+\begin{proposition}[last residual stage]\label{prop:res2}
+Perturb all rows at $\mathrm{res}_2$, so that $\Delta z=W_{\rm head}\Delta h_L$. For a swap on WT-correct samples (competitor = the other class) let $u=w_b-w_a$ and $s_i=\pm1$ as in \cref{prop:svm}.
+(i) $\varphi=1$: $\Delta z=W_{\rm head}v$ for every input, so \cref{thm:sum} applies: $\Gamma=0$ and $c_{ab}=-1$.
+(ii) $\varphi=[h;1]$: $J_i\delta=s_i\,u^\top V\varphi_i$ and $\Gamma=\|w_b-w_a\|\,\gamma_{\rm aff}$, with $\gamma_{\rm aff}=\max_{\|\omega\|=1}\min_i s_i\,\omega^\top[h_{i,L};1]$. Hence $\Gamma>0$ iff the two classes of final-row features are strictly separable by an affine hyperplane.
+(iii) If $\rank W_{\rm head}=C$, the map $V\mapsto W_{\rm head}V$ is onto $\R^{C\times(d+1)}$: res$_2$ with $\varphi=[h;1]$ realises exactly the logit changes of the joint updates $(\delta W_{\rm head},\delta b_{\rm head})$, with $V=W_{\rm head}^{+}[\delta W,\delta b]$; the weight-only site $W_{\rm head}$ is the sub-family $\delta b=0$.
+\end{proposition}
+\begin{proof}
+(i) is \cref{thm:sum}. (ii) For $\|V\|_F\le1$ the vector $\omega=V^\top u$ has $\|\omega\|\le\|u\|$, and every $\omega$ with $\|\omega\|\le\|u\|$ is attained by $V=u\omega^\top/\|u\|^2$ (which has $\|V\|_F=\|\omega\|/\|u\|$); hence $\max_{\|V\|_F\le1}\min_iJ_i\delta=\|u\|\max_{\|\omega\|\le1}\min_is_i\omega^\top\varphi_i$. (iii) $W_{\rm head}W_{\rm head}^{+}=I_C$ when the rows of $W_{\rm head}$ are independent; conversely every $V$ gives $W_{\rm head}V\in\R^{C\times(d+1)}$.
+\end{proof}
+\noindent
+The first-order relation between weight updates and activation shifts of \cite{adila2026} is exact here because the head is linear; the cost is measured in $\|V\|_F$ instead of $\|\delta W\|_F$. Since $K_{ii}=\|u\|^2\|\varphi_i\|^2$ at this site and $2\|h_i\|^2$ at the weights of $W_{\rm head}$, the normalised capacity $\Grel$ of the two coincides up to the extra constant feature.
 
 \paragraph{\texorpdfstring{$W_{\rm embed}$}{W\_embed}: an indicator-feature site.}
 A change $\delta E\in\R^{V\times d}$ of the embedding table shifts $h^{(0)}_{ij}$ by $\delta E_{\tau_{ij}}$, so $\partial m_i/\partial\delta E_v=\sum_{j:\tau_{ij}=v}g_{ij}$ with $g_{ij}=\partial m_i/\partial h^{(0)}_{ij}$, and
@@ -687,7 +708,7 @@ Training: AdamW, learning rate $10^{-3}$, weight decay $10^{-4}$, batch $128$, $
 Model & Construction & SELECT & TEST\\
 \midrule
 MLP (MNIST) & \ph & \ph & \ph\\
-TinyLM (colour naming) & \ph & \ph & \ph\\
+TinyLM (colour naming) & \ph & 1.000 & 1.000\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -695,7 +716,7 @@ TinyLM (colour naming) & \ph & \ph & \ph\\
 \subsection{Common protocol}\label{sec:protocol}
 \begin{table}[t]
 \centering\small
-\caption{Fixed hyper-parameters (declared a priori; none is tuned per cell).}\label{tab:hyper}
+\caption{Fixed hyper-parameters (declared a priori; none is tuned per cell). The TinyLM solver is the MLP's with $\kappa=0$; the number of LM iterations is a cap (LM stops when the relative gain falls below $10^{-4}$).}\label{tab:hyper}
 \begin{tabular}{@{}lll@{}}
 \toprule
 Quantity & MLP & TinyLM\\
@@ -705,9 +726,9 @@ thresholds on $\CRmin$ / $\Dother$ & \multicolumn{2}{c}{$0.90$ / $0.05$}\\
 samples per rule building $J$ & $100$ & $80$\\
 non-target samples per class for $H_o$ & $10$ & --\\
 rank $q$ of $\hat U$ & $128$ & --\\
-regularisation $\alpha$ (relative) & $10^{-3}$ & $10^{-2}$\\
+regularisation $\alpha$ (relative) & $10^{-3}$ & $10^{-3}$\\
 metric weight $\kappa$ (LM) & $30$ ($0$ for LM $\kappa{=}0$) & $0$\\
-LM iterations / initial damping $\mu_0$ & $15$ / $10^{-2}\,\tr(JQ^{-1}J^\top)/n$ & $3$ / same\\
+LM iterations / initial damping $\mu_0$ & $15$ / $10^{-2}\,\tr(JQ^{-1}J^\top)/n$ & $15$ / same\\
 dose grid & \multicolumn{2}{c}{$\rho\in\{0\}\cup\mathrm{geomspace}(10^{-3},3;60)$, step $\times1.145$}\\
 fine refinement & \multicolumn{2}{c}{8 points below the first feasible $\rho$ (step $\approx1.016$)}\\
 random directions $N_{\rm null}$ & $20$ & $20$\\
@@ -935,57 +956,62 @@ push & gate $h_3$ $-$ weights L4 & $-0.136$ [$-0.270$, $-0.047$] & [$-0.232$, $-
 
 % ---------------------------------------------------------------- E5
 \subsection{E5 -- Transfer to a Transformer}\label{sec:e5}
-\paragraph{Question.} Does the formalism carry over to a model where information must flow between positions, and which sites can reach the readout (Q1, Q2)?
-\paragraph{Sites.} Two weight sites ($W_{\rm head}$, $W_{\rm embed}$) and five additive activation sites on the colour row (embed, attn$_1$, res$_1$, attn$_2$, res$_2$), for the 40 evaluation pairs. (The former mlp$_1$, mlp$_2$ stages coincide with res$_1$, res$_2$ and are not repeated.)
-\paragraph{Protocol.} Fixed solver, no tuning (\cref{tab:hyper}). A bidirectional swap gives $C$ and $M_{\min}=M$; a one-way task $a\to b$ (solver and dose chosen for that task alone, on a relative-dose grid retaining every second point of the full grid) gives $M_{\rm uni}$, not computed for $W_{\rm embed}$ because of the Jacobian cost.
-\emph{Infeasible} means infeasible \emph{with this solver}, not impossible. For weight sites $C$ is normalised by $\|W\|_F$, whereas for activation sites it is normalised by $\|h\|$; these numerical costs are not directly comparable across families. Across families only $M_{\min}$, $M_{\rm uni}$ and feasibility are compared.
+\paragraph{Question.} Does the formalism carry over to a model where information must flow between positions, and does the split between a constant and an input-dependent $\varphi$ found for the MLP reappear (Q1, Q2)?
+\paragraph{Sites.} Two weight sites ($W_{\rm head}$, $W_{\rm embed}$) and six residual-stream sites: the stages embed, res$_1$, res$_2$ (after block $0$, $1$, $2$) $\times$ $\varphi\in\{1,[h;1]\}$, applied to all rows (\cref{sec:seq}), for the 40 evaluation pairs. Placement and parameterisation follow the steering literature (all positions of one layer, post-block residual stream, linear and affine maps) \cite{rimsky2024,arditi2024,wu2024,adila2026}; the training objective does not: the intervention is optimised on sample-wise margins, as in the rest of the report.
+\paragraph{Protocol.} The solver is the one of the MLP with $\kappa=0$ ($\alpha=10^{-3}$, at most $15$ linearisations; \cref{tab:hyper}), with no tuning per site. A bidirectional swap gives $C$ and $M_{\min}=M$; a one-way task $a\to b$ (solver and dose chosen for that task alone, on a relative-dose grid retaining every second point of the full grid) gives $M_{\rm uni}$, not computed for $W_{\rm embed}$ because of the Jacobian cost. The dose grid ends at $\rho=3$.
+\emph{Infeasible} means infeasible \emph{with this solver and these doses}, not impossible. $C$ is normalised by $\|W\|_F$ for weight sites, by the mean $\|h\|$ for $\varphi=1$ and by $\sqrt d=\|I_d\|_F$ for $\varphi=[h;1]$ (so that $\rho=1$ is a map of the size of the identity); these numerical costs are not directly comparable across families. Across families only $M_{\min}$, $M_{\rm uni}$ and feasibility are compared.
 \paragraph{Controls and diagnostics.}
 \begin{itemize}
-\item \emph{Causal control:} attn$_2$ and res$_2$ must give identically zero logit changes (\cref{thm:cone}).
-\item \emph{Sum-rule deviation} for embed, attn$_1$, res$_1$ (descriptive): $\mathrm{dev}=|\Delta_{ab}+\Delta_{ba}|/\max(|\Delta_{ab}|,|\Delta_{ba}|)$ at $\rho=1$, where $\Delta_{ab},\Delta_{ba}$ are the mean changes of the two directional margins; $\approx0$ would mean opposite shifts by identity.
+\item \emph{Steerability per input} \cite{tan2024}: at $\rho=1$, the fraction of TEST samples of $a$ (of $b$) whose margin $z_b-z_a$ ($z_a-z_b$) decreases instead of increasing, $\mathrm{anti}_a$ ($\mathrm{anti}_b$); reported as the median over pairs of $\mathrm{anti}_a+\mathrm{anti}_b$. For $\varphi=1$ at res$_2$ the sum rule gives $\mathrm{anti}_a+\mathrm{anti}_b=1$ by identity.
 \item \emph{Free success:} $\CRmin$ free $=\max_\rho\min(\CR_{ab},\CR_{ba})$ on SELECT without the damage constraint, and $\Dother(\rho{=}1)$.
 \item \emph{Null control:} random directions of equal norm and support.
 \item \emph{Probe} on feasible cells (\cref{sec:seq}): $\mathrm{probe}_{\rm WT}$, transfer, refit and the counts of swap / invariant / erasure / mixed.
-\item \emph{Analytic reference} for $W_{\rm embed}$: $\rho_{\rm swap}$ of \cref{prop:swap} for each pair, to be compared with the solver's $C$. The median over the 40 pairs is $\rho_{\rm swap}=0.533$ [0.506, 0.549], and the exact exchange gives $\CRmin=1.000$ on TEST in every pair (no collateral damage by construction). The solver's median $C$ on the 34 feasible pairs is $0.383$ [0.347, 0.442], below $\rho_{\rm swap}$ in 33 of them (the exception is the pair $(8,9)$: $0.625$ against $0.552$). The six pairs on which the solver is infeasible have $\rho_{\rm swap}=0.53$--$0.63$ (median $0.58$): there the swap exists in the parametrisation and the failure belongs to the solver direction (\cref{prop:swap})
+\item \emph{Analytic reference} for $W_{\rm embed}$: $\rho_{\rm swap}$ of \cref{prop:swap} for each pair, to be compared with the solver's $C$. The median over the 40 pairs is $\rho_{\rm swap}=0.533$ [0.506, 0.549], and the exact exchange gives $\CRmin=1.000$ on TEST in every pair (no collateral damage by construction). The solver's median $C$ on the 39 feasible pairs is $0.269$ [0.249, 0.308], below the median $\rho_{\rm swap}$; \tbd{number of feasible pairs with $C<\rho_{\rm swap}$, and the infeasible pair with its $\rho_{\rm swap}$: from \file{results/exp5.json}}. On the infeasible pair the swap exists in the parametrisation and the failure belongs to the solver direction (\cref{prop:swap}).
 \end{itemize}
-\paragraph{Limits of the design.} No gate on the content (a gate on position alone does not break the sum rule at res$_2$); no internal weights (q, k, v, out, MLP) are perturbed, so ``weights vs.\ activations'' is not extended to them; the task is synthetic and the model an encoder; the 40 pairs are not independent, so medians and intervals are descriptive.
+\paragraph{Limits of the design.} No gate on the content ($\varphi=[h;1]$ is an affine feedback, not a switching one); no internal weights (q, k, v, out, MLP) are perturbed, so ``weights vs.\ activations'' is not extended to them; one map is shared by all rows, and interventions restricted to selected positions, as in ReFT, are not tested; the task is synthetic and the model an encoder with WT accuracy $1.000$ on SELECT and TEST; the 40 pairs are not independent and, by the symmetry of the colours in this task, plausibly close to exchangeable, so medians and intervals are descriptive.
 
 \begin{figure}[!htbp]\centering\plot{exp5_dose_response.png}{9cm}
 \caption{E5. Dose--response on SELECT for weight sites (left) and activation sites (right): $\CRmin(\rho)$, $\Dother(\rho)$ and cost $C$ per pair.}\label{fig:e5a}\end{figure}
 \begin{figure}[!htbp]\centering\plot{exp5_swap_vs_erasure.png}{7.5cm}
 \caption{E5. Top: swap plane $(\CR_{ab},\CR_{ba})$ per site. Bottom: $M_{\min}$/$M_{\rm uni}$; probe accuracies; controlled vs.\ random direction.}\label{fig:e5b}\end{figure}
 
-\begin{table}[!htbp]\centering\small
-\caption{E5. Main comparison (median [95\% CI] over pairs). $C$ is normalised by $\|W\|_F$ for weight sites and by $\|h\|$ for activation sites; it is not directly comparable across families.}\label{tab:e5}
+\begin{table}[!htbp]\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{E5. Main comparison (median [95\% CI] over pairs). $C$ is normalised by $\|W\|_F$ (weights), by the mean $\|h\|$ ($\varphi=1$) and by $\sqrt d$ ($\varphi=[h;1]$); it is not directly comparable across families.}\label{tab:e5}
 \begin{tabular}{@{}llcccc@{}}
 \toprule
 Family & Site & feasible/40 & $C$ & $M_{\min}$ & $M_{\rm uni}$\\
 \midrule
-weights & $W_{\rm head}$ & 40 & 0.308 [0.301, 0.320] & 1.000 [1.000, 1.000] & 1.000 [1.000, 1.000]\\
-weights & $W_{\rm embed}$ & 34 & 0.383 [0.347, 0.442] & 1.000 [1.000, 1.000] & n.d.\\
-activations & embed & 0 & -- & 0.000 [0.000, 0.000] & 0.072 [0.000, 0.218]\\
-activations & attn$_1$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.113]\\
-activations & res$_1$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.013]\\
-activations & attn$_2$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.000]\\
-activations & res$_2$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.000]\\
+weights & $W_{\rm head}$ & 40 & 0.3078 [0.2987, 0.3197] & 1.000 [1.000, 1.000] & 1.000 [1.000, 1.000]\\
+weights & $W_{\rm embed}$ & 39 & 0.2688 [0.2493, 0.3078] & 1.000 [1.000, 1.000] & n.d.\\
+\midrule
+res.\ stream, $\varphi{=}1$ & embed & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.000]\\
+res.\ stream, $\varphi{=}1$ & res$_1$ & 0 & -- & 0.000 [0.000, 0.000] & 0.000 [0.000, 0.054]\\
+res.\ stream, $\varphi{=}1$ & res$_2$ & 0 & -- & 0.000 [0.000, 0.000] & 1.000 [1.000, 1.000]\\
+\midrule
+res.\ stream, $\varphi{=}[h;1]$ & embed & 40 & 0.1155 [0.1138, 0.1209] & 1.000 [1.000, 1.000] & 1.000 [1.000, 1.000]\\
+res.\ stream, $\varphi{=}[h;1]$ & res$_1$ & 40 & 0.1858 [0.1684, 0.1944] & 1.000 [1.000, 1.000] & 1.000 [1.000, 1.000]\\
+res.\ stream, $\varphi{=}[h;1]$ & res$_2$ & 40 & 0.1191 [0.1191, 0.1209] & 1.000 [1.000, 1.000] & 1.000 [1.000, 1.000]\\
 \bottomrule
 \end{tabular}
-\par\smallskip $C$: ``--'' = no feasible pair. For attn$_2$ and res$_2$ the solver returns $\delta=0$ exactly ($J\equiv0$, \cref{thm:cone}).
+\par\smallskip $C$: ``--'' = no feasible pair. At the working points of the feasible cells the median TEST $\CRmin$ is $0.96$--$1.00$ and the median $\Dother$ is $0.000$ in every site.
 \end{table}
 \begin{table}[!htbp]\centering\small
-\caption{E5. Controls and probe. $\CRmin$ free and $\Dother(\rho=1)$ are evaluated on SELECT; the probe columns (WT, transfer, refit and outcome counts) are evaluated on TEST. Probe statistics are shown only for feasible cells.}\label{tab:e5b}
+\caption{E5. Controls and probe. $\CRmin$ free and $\Dother(\rho{=}1)$ are evaluated on SELECT, $\mathrm{anti}_{a+b}=\mathrm{anti}_a+\mathrm{anti}_b$ (median over pairs, $\rho=1$) and the probe columns (WT, transfer, refit and outcome counts) on TEST. Probe statistics are shown only for feasible cells. $\Dother(\rho{=}1)$ is read at $\rho=1$, far above the working points of the activation sites.}\label{tab:e5b}
 \footnotesize\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lcccc|ccccccc@{}}
 \toprule
-Site & $\CRmin$ free & $\Dother(\rho{=}1)$ & dev & $\Grel$ & $n$ & WT & transfer & refit & swap & inv. & eras./mixed\\
+Site & $\CRmin$ free & $\Dother(\rho{=}1)$ & $\mathrm{anti}_{a+b}$ & $\Grel$ & $n$ & WT & transfer & refit & swap & inv. & eras./mixed\\
 \midrule
 $W_{\rm head}$ & 1.000 & 0.000 & -- & 0.615 & \multicolumn{7}{c}{n.d.}\\
-$W_{\rm embed}$ & 1.000 & 0.069 & -- & n.d. & 34 & 1.000 & 0.107 & 1.000 & 28 & 1 & 0\,/\,5\\
-embed & 0.000 & 0.392 & 1.88 & 0.366 & 0 & \multicolumn{6}{c}{n.d.}\\
-attn$_1$ & 0.000 & 0.064 & 1.71 & 0.335 & 0 & \multicolumn{6}{c}{n.d.}\\
-res$_1$ & 0.000 & 0.000 & 1.75 & 0.345 & 0 & \multicolumn{6}{c}{n.d.}\\
-attn$_2$ & 0.000 & 0.000 & -- & 0.000 & 0 & \multicolumn{6}{c}{n.d.}\\
-res$_2$ & 0.000 & 0.000 & -- & 0.000 & 0 & \multicolumn{6}{c}{n.d.}\\
+$W_{\rm embed}$ & 1.000 & 0.172 & -- & n.d. & 39 & 1.00 & 0.16 & 1.00 & 31 & 0 & 0\,/\,8\\
+\midrule
+embed, $\varphi{=}1$ & 0.000 & 0.869 & 0.00 & 0.310 & 0 & \multicolumn{6}{c}{n.d.}\\
+res$_1$, $\varphi{=}1$ & 0.000 & 0.013 & 0.00 & 0.275 & 0 & \multicolumn{6}{c}{n.d.}\\
+res$_2$, $\varphi{=}1$ & 0.000 & 0.000 & 1.00 & 0.000 & 0 & \multicolumn{6}{c}{n.d.}\\
+\midrule
+embed, $\varphi{=}[h;1]$ & 1.000 & 0.969 & 0.00 & 0.409 & 40 & 1.00 & 0.49 & 1.00 & 22 & 3 & 0\,/\,15\\
+res$_1$, $\varphi{=}[h;1]$ & 1.000 & 0.772 & 0.00 & 0.493 & 40 & 1.00 & 0.28 & 1.00 & 30 & 2 & 0\,/\,8\\
+res$_2$, $\varphi{=}[h;1]$ & 1.000 & 0.463 & 0.00 & 0.615 & 40 & 1.00 & 0.00 & 1.00 & 34 & 3 & 0\,/\,3\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1095,7 +1121,7 @@ The reference pair $(2,5)$ is steered with the linear and the LM solver at the l
 \subsection{Geometry and feasibility (Q1)}\label{sec:q1}
 The diagnostics in \cref{sec:diagnostics} are first-order statements evaluated at the WT point.
 The condition $\Gamma=0$ is a sharp certificate that no single infinitesimal direction raises every construction margin strictly; a positive value identifies a common first-order improving direction but does not guarantee success at a finite dose or low collateral damage.
-The sum rule and the Transformer causal negative control are stronger structural statements in their respective settings.
+The sum rule (at $h_3$ of the MLP and at res$_2$ of the Transformer with $\varphi=1$) and the causal negative control (a perturbation confined to one row downstream of the last attention) are stronger structural statements in their respective settings.
 \paragraph{Sensitivity is not compatibility (E1).}
 The effective dimension of the response decreases monotonically with depth (PR $12.7\to5.9\to2.9\to1.7$ from L1 to L4; $90\%$ of $\tr\tilde K$ is carried by $89$, $39$, $11$ and $2$ eigenvalues, \cref{tab:e1}), whereas the normalised susceptibility is concentrated in the first layer ($87\%$ at L1), which is where the swap is hardest to realise ($3/40$ feasible pairs with the full solver, \cref{tab:e2}).
 The amplitude of the response therefore says little about whether a common intervention exists. Neither does $\Grel$ at the weight sites: it is positive for every pair and layer ($0.14$--$0.19$ in median) and does not order the layers by feasibility.
@@ -1142,12 +1168,12 @@ Two cautions apply. The paired median difference due to the metric at $d=0.5\%$ 
 AUF is dominated by the high-damage regime, where every method saturates ($75\%$ of its weight lies in $d\in[5\%,20\%]$ and $5\%$ in $[0,1\%]$); the differences of $F(d)$ at low $d$ are the informative ones.
 
 \paragraph{Transformer (E5).}
-The Transformer shows the same division between families, but only in part for the same reason. The two weight sites reach the targets for $40/40$ ($W_{\rm head}$) and $34/40$ ($W_{\rm embed}$) pairs with $M=1.000$, whereas no additive site does (\cref{tab:e5}).
-At attn$_2$ and res$_2$ the solver returns $\delta=0$ because $J\equiv0$: they are the causal negative controls of \cref{thm:cone} and say nothing about the solver.
-At embed, attn$_1$ and res$_1$ the situation differs from that of the constant sites of the MLP: the capacity is positive ($\Grel\approx0.35$), the two directional shifts do not cancel (sum-rule deviation $1.7$--$1.9$, against $\approx0$ for an identity cancellation) and, without the damage constraint, $\CRmin$ is still $0$ on SELECT; even the one-sided task fails ($M_{\rm uni}\le0.072$, \cref{tab:e5b}).
-The failure is therefore neither of the structural type of \cref{thm:sum} nor a damage problem; what remains is the capacity of a constant additive vector acting through attention, or the limits of the fixed solver (three linearisations, $\alpha=10^{-2}$). The present data cannot discriminate between the two (see Limitations).
-$W_{\rm embed}$ shows what a solver failure looks like. The exact row exchange of \cref{prop:swap} has median relative norm $0.53$ and $\CRmin=1.000$ in every pair, while the solver's median $C=0.38$ is below it in $33$ of the $34$ feasible pairs; for the six infeasible pairs ($\rho_{\rm swap}=0.53$--$0.63$) a feasible swap exists in the parametrisation, so there ``infeasible'' means that the solver failed. The same caution applies to the zero entries of the additive sites.
-The probe on $W_{\rm embed}$ (transfer $0.11$, refit $1.00$; $28$ swap, $1$ invariant, $0$ erasure, $5$ mixed out of $34$) indicates a reorganisation rather than an erasure, but this is close to expected by construction: the exact solution permutes token embeddings and thereby maps the representation of one class onto that of the other. It is no evidence on the kind of change additive sites would produce, since none of their cells is feasible.
+The Transformer reproduces the split of the MLP between a constant and an input-dependent $\varphi$, here within one family of sites. With $\varphi=1$ the swap is infeasible at all three stages ($0/40$ at embed, res$_1$, res$_2$); with $\varphi=[h;1]$ it is feasible for $40/40$ pairs at all three, with $M=1.000$ and median $\Dother=0.000$ at the working point, as for the weight sites ($40/40$ for $W_{\rm head}$, $39/40$ for $W_{\rm embed}$; \cref{tab:e5}).
+\emph{res$_2$.} It is the analogue of $h_3$ in the MLP. With $\varphi=1$ the two directional shifts are opposite for every input (median $\mathrm{anti}_a+\mathrm{anti}_b=1.00$), $\Grel=0.000$ and the free $\CRmin$ is $0$: the sum rule of \cref{prop:res2}. The same site realises the one-sided push on all $40$ pairs ($M_{\rm uni}=1.000$) without damage, whereas the constant vector at $h_3$ of the MLP reaches $M=0.24$ on the push; we have not isolated the reason. A candidate is that, if $W_{\rm head}$ has full row rank, a constant vector can lower the logit of $a$ alone ($\Delta z=W_{\rm head}v\approx-\delta e_a$) and thereby leaves the other classes untouched; the margins of the two models were not compared, and this was not tested. With $\varphi=[h;1]$ the site is feasible for all pairs and its $\Grel$ ($0.615$) equals that of $W_{\rm head}$ to three digits, as \cref{prop:res2} predicts up to the constant feature.
+\emph{embed and res$_1$ with $\varphi=1$.} The capacity is positive ($\Grel=0.31$ and $0.28$) and the shifts are not of opposite sign: the median of $\mathrm{anti}_a+\mathrm{anti}_b$ is $0.00$, i.e.\ in at least half of the pairs no sample is anti-steerable at $\rho=1$. Yet the median free $\CRmin$ is $0$ over the whole grid ($\rho\le3$) and the one-sided task fails too ($M_{\rm uni}=0.000$ at both). The collateral damage at $\rho=1$ differs ($0.87$ at embed, $0.013$ at res$_1$). The failure is therefore not of the sign type of the sum rule: the margins move in the right direction but do not cross the decision boundary within the explored doses. Whether this is a limit of capacity, of the dose grid or of the solver was not tested (see Limitations).
+\emph{embed, res$_1$ and res$_2$ with $\varphi=[h;1]$.} The costs are $0.116$, $0.186$ and $0.119$ in units of $\sqrt d$; res$_1$ is about $1.6$ times more expensive than the other two, whose intervals overlap, and we did not investigate this non-monotone dependence on depth. The colour is linearly decodable from the state (WT probe $1.00$ on the final row), so the map can condition the shift on it; we have not verified that this is the mechanism.
+$W_{\rm embed}$ shows what a solver failure looks like. The exact row exchange of \cref{prop:swap} has median relative norm $0.53$ and $\CRmin=1.000$ in every pair, while the solver's median $C=0.27$ is below it; on the one infeasible pair a feasible swap exists in the parametrisation, so there ``infeasible'' means that the solver failed. The same caution applies to the zeros of the $\varphi=1$ sites at embed and res$_1$.
+The probe shows reorganisation and not erasure: in none of the $159$ feasible cells with a probe is the distinction lost (erasure $0$, median refit $1.00$ at every site). The median transfer is $0.16$ for $W_{\rm embed}$ (exact exchange, expected by construction), and $0.49$, $0.28$ and $0.00$ at embed, res$_1$ and res$_2$ with $\varphi=[h;1]$, with $22$, $30$ and $34$ swap cells out of $40$ (the rest mostly mixed). At res$_2$ a transfer of $0.00$ is close to expected, since the logits are a linear function of the final row; at embed the WT probe is closer to chance and the reorganisation is more heterogeneous.
 
 \subsection{Predictive value and generalisation (Q3)}\label{sec:q3}
 The response novelty $\nu(x)$ measures regularised geometric coverage of an input's local response direction by the construction set; at finite regularisation it is not an exact binary test of membership in the construction span. By contrast, $-m_{\rm WT}$ is the negative WT target margin, a target-margin deficit in logit units relative to the strongest competitor, not a geometric distance to the decision boundary.
@@ -1166,7 +1192,7 @@ The confidence proxy has the opposite sign from the one the target-margin defici
 \paragraph{Does the geometry predict success? (E2, E4).}
 $\Grel$ works as a criterion of structural impossibility rather than as a predictor of success. Among the $99$ E4 cells with $\Grel<10^{-2}$, $85\%$ have $M<0.1$, but the maximum is $0.667$; among the $725$ cells with $\Grel\ge0.1$, $37\%$ have $M<0.5$. The pooled Spearman correlation is $+0.30$ [$+0.23$, $+0.36$] ($+0.20$ without the difference-in-means rows, which share the $\Grel$ of the LM rows; $+0.61$ for the swap alone, without them), over cells that share sites and pairs.
 Two features explain why $\Grel\approx0$ does not mean $M\approx0$ in every cell, and why $\Grel>0$ does not mean success. $\Gamma$ is a worst case over the construction samples: one antagonistic pair of rows is enough to put the origin in the hull, while $M$ counts the fraction of samples that succeed and can be partly satisfied. The $19$ of $45$ gate pairs with $\Grel<10^{-2}$ despite a probe accuracy of $0.994$ are consistent with this (a reading in line with \cref{thm:sum}; we did not check the routing of the construction samples pair by pair).
-In the other direction $\Gamma>0$ is only necessary: the push at $h_3$ has $\Grel=1$ and $M=0.24$, the additive Transformer sites have $\Grel\approx0.35$ and $M=0$, the bias-only site at L3 has $\Grel=0.126$ and $M=0.001$, and $\Grel$ takes similar values at the four weight layers ($0.14$--$0.19$) whose feasibility ranges from $3/40$ to $40/40$.
+In the other direction $\Gamma>0$ is only necessary: the push at $h_3$ has $\Grel=1$ and $M=0.24$, the $\varphi=1$ Transformer sites at embed and res$_1$ have $\Grel=0.31$ and $0.28$ and $M=0$, the bias-only site at L3 has $\Grel=0.126$ and $M=0.001$, and $\Grel$ takes similar values at the four weight layers ($0.14$--$0.19$) whose feasibility ranges from $3/40$ to $40/40$. In the Transformer the necessity reading holds again: $\Grel=0$ at res$_2$ with $\varphi=1$ and $M_{\min}=0$ on all $40$ pairs, while $W_{\rm head}$ and res$_2$ with $[h;1]$ share $\Grel=0.615$ and are feasible for $40/40$.
 This is the scope stated in \cref{sec:diagnostics}: $\Gamma=0$ certifies the impossibility of the complete behaviour, whereas $\Gamma>0$ does not rank sites. The quantity that orders pairs and layers by cost is the mean-field bound (\cref{sec:q2}).
 
 \subsection{Limitations}
@@ -1174,14 +1200,14 @@ This is the scope stated in \cref{sec:diagnostics}: $\Gamma=0$ certifies the imp
 \item The empirical study uses two small systems and one training seed per model. The Transformer is a synthetic encoder-style task, not a large language model; transfer to an open-weight LLM remains future work.
 \item The $40$ evaluation pairs are dependent because classes and class-specific held-out examples recur across pairs. The reported intervals and tests are descriptive; they should not be read as if the $40$ pairs were independent draws.
 \item A class swap can require perturbations large relative to the norm of the weights. The local response diagnostics are then informative about initial geometry, but finite-dose outcomes depend on changes in activation regions and competitors.
-\item The Transformer experiment uses one fixed solver configuration. Thus ``infeasible'' means not reached by this solver and dose protocol, not mathematically impossible. Only $W_{\rm head}$ and $W_{\rm embed}$ are tested among weight sites, and no content-dependent gate is built for this model.
+\item The Transformer experiment uses the solver configuration of the MLP, without tuning per site. Thus ``infeasible'' means not reached by this solver and by doses up to $\rho=3$, not mathematically impossible, except for the structural case of res$_2$ with $\varphi=1$. Only $W_{\rm head}$ and $W_{\rm embed}$ are tested among weight sites, and no content-dependent gate is built for this model.
 \item The rank analysis uses one PCA basis estimated from the activation second moment. Other candidate subspaces, including those informed by the sensitivities $G$, are not explored.
 \item The comparisons concern a particular set of intervention parameterisations and task-defined margins. They do not establish that one family is universally preferable, nor do the linear diagnostics certify finite-dose success except in the stated structural cases.
 \item \emph{Selection on SELECT.} Feasibility and ``zero damage'' are defined on SELECT at a working point chosen at the threshold, so some shortfall is expected on TEST and is observed: $28$--$67\%$ of the SELECT-feasible pairs have $\CRmin<0.9$ on TEST (E2, full solver; the medians over feasible pairs are $0.90$--$0.91$, \cref{tab:e2}). None exceeds $\Dother=5\%$, but $\Dother^{\rm TEST}$ exceeds smaller allowances $d$ in up to $22\%$ of the pairs (E6). Counts of feasible pairs should be read together with the TEST metrics.
 \item \emph{Fixed hyper-parameters and normalisation.} Thresholds, $\gamma$, the dose grid and the solver parameters ($\alpha$, $\kappa$, $q$, $N_{\rm J}$) are declared a priori and not varied, except $N_{\rm J}$ in E3B (one layer); no sensitivity analysis to $\alpha$ or $\kappa$ was done. $C$ is normalised by the norm of its own site, so costs compare within a family and, across layers, only as relative costs (\cref{sec:q2}).
 \item \emph{Local diagnostics.} $\Grel$ is a numerical upper bound of $\Gamma$ and a worst case over the construction samples (\cref{sec:q3}). The bound property of $\rhoMF$ (\cref{prop:mf}) refers to the linearised problem; for the non-linear network it is an empirical regularity (no violation in E2), and $C/\rhoMF$ conflates heterogeneity, non-linearity and the metric (\cref{sec:q2}). $\varepsilon_{\rm lin}$ comes from one pair and one dose; the learning curve does not cover $n<\mathrm{PR}$; the quintile curves of E3C pool pairs with different base rates.
 \item \emph{Dependence among cells in E4.} The pooled correlation between $\Grel$ and $M$ counts cells that share sites (LM and difference-in-means rows have the same $\Grel$) and pairs, so we rely on its necessity/sufficiency reading and not on the coefficient. The gate is a single nearest-centroid probe built from two classes: no statement is made on better-trained gates.
-\item \emph{Transformer.} The zero entries of embed, attn$_1$ and res$_1$ have not been audited with the default LM configuration of the MLP experiments ($15$ linearisations, $\alpha=10^{-3}$) on a subset of pairs, and $W_{\rm embed}$ shows that the fixed solver can miss existing solutions ($6/40$ pairs). The probe result exists for $W_{\rm embed}$ only and is largely expected by construction (\cref{sec:q2}).
+\item \emph{Transformer.} The zeros of the $\varphi=1$ sites at embed and res$_1$ are not decided between a limit of capacity, of the dose grid ($\rho\le3$) and of the solver: no larger-dose or longer run was audited and no solution was inspected; $W_{\rm embed}$ shows that the solver can still miss an existing solution ($1/40$ pairs). In this task the $40$ pairs are plausibly close to exchangeable by the symmetry of the colours (the intervals of $C$ are very narrow, e.g.\ $[0.119,0.121]$ at res$_2$ with $[h;1]$), so these intervals describe that symmetry and not a precision of the effect. All rows share one map, and interventions restricted to selected positions are not tested. The probe is computed on feasible cells only.
 \item \emph{Rank criteria.} The strict $r^\star$ depends on the power of a sign-flip test on $40$ dependent pairs and saturates (the diagnostic value is the full-rank sentinel); the practical criterion is better matched to the effect sizes found here (\cref{sec:q1}).
 \end{itemize}
 
@@ -1191,9 +1217,9 @@ The associated Jacobian and response kernel expose the compatibility, effective 
 The contribution is not a new kernel or optimiser, but a common mathematical language and an experimentally controlled comparison of intervention families, including explicit cases where geometry predicts structural impossibility.
 The principal empirical conclusion is that whether an intervention can realise a behaviour is decided by how $\varphi$ depends on the input relative to the structure of the behaviour.
 A constant vector upstream of a linear head cannot realise a swap ($\Gamma=0$ for all $45$ pairs and $M\simeq0.001$ on the $40$ evaluation pairs), although it realises one-sided behaviours with partial success ($M=0.24$ for push and $0.86$ for suppress with the optimised vector at $h_3$). Input-dependent families can: a probe-gated pair of vectors ($M=0.33$) and weight updates ($M=0.79$--$0.99$), the latter at relative norms of $0.26$--$0.85$ of the layer norm and, at the internal layers, only with re-linearisation and, at L2, with the non-interference metric (\cref{sec:q2}).
-A comparable split appears in the Transformer (weights succeed, additive vectors on the colour token do not), but there the failure is structural only downstream of the last attention. Finally, the swap needs few effective degrees of freedom (a rank-$4$ truncation of the dense solution keeps $M=0.978$ at L3), though not those singled out by the variance of the inputs (\cref{sec:q1}).
-The qualification is that these are statements on two small systems with one training seed each; that the local geometry certifies impossibility but neither predicts success nor ranks sites (\cref{sec:q3}); and that the infeasibility of the additive Transformer sites is relative to a single fixed solver (\cref{sec:discussion}).
-The natural next steps are a content-dependent gate, interventions on the internal weights of the Transformer, an audit of the solver at the infeasible sites, further training seeds and an open-weight language model.
+A comparable split appears in the Transformer within one family of sites: a constant additive vector on the residual stream fails the swap at all three stages (exactly at the last one, by the sum rule), whereas an affine map of the state succeeds on all $40$ pairs at all three, as the weight updates do; at the last stage even the constant vector realises the one-sided push. Finally, the swap needs few effective degrees of freedom (a rank-$4$ truncation of the dense solution keeps $M=0.978$ at L3), though not those singled out by the variance of the inputs (\cref{sec:q1}).
+The qualification is that these are statements on two small systems with one training seed each; that the local geometry certifies impossibility but neither predicts success nor ranks sites (\cref{sec:q3}); and that the infeasibility of the constant vectors at embed and res$_1$ is relative to one solver and to doses up to $\rho=3$ (\cref{sec:discussion}).
+The natural next steps are a content-dependent gate, interventions on the internal weights of the Transformer, an audit of the solver and of the dose range at the infeasible sites, further training seeds and an open-weight language model.
 
 \clearpage
 \begin{thebibliography}{99}\small
